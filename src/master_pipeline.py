@@ -28,16 +28,20 @@ if sys_src not in sys.path:
 
 from homography import HomographyEngine
 import camera_align
+import scoreboard
 from stitcher import FieldStitcher
 from telemetry_clean import (
-    MATCH_LEN, ClockSync, build_telemetry, clean_records, fit_clock, load_field, parse_clock,
+    MATCH_LEN, add_game_events, build_telemetry, clean_with_view2, fit_clock, load_field,
+    parse_clock,
 )
+import second_view
 
 # ---------------------------------------------------------------------------
 # Resolve project paths relative to this script
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH   = PROJECT_ROOT / "models" / "best_8.pt"
+VIEW2_EVERY  = 3       # frames between second-view detections (20 Hz at 60 fps)
 OUTPUT_DIR   = PROJECT_ROOT / "outputs" / "videos"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -439,15 +443,17 @@ def extract_teams_from_results_screen(
     return red_teams, blue_teams
 
 
-def read_match_clock(video_path: Path, reader, fps: float, limit_sec: float = 240.0) -> ClockSync:
-    """Read the broadcast clock through the video and fit video -> match time.
+def read_scoreboard(video_path: Path, reader, fps: float, limit_sec: float = 240.0):
+    """Read the broadcast overlay twice a second: (ClockSync, readings).
 
-    Videos start with a title card of a few seconds and the pause between AUTO
-    and TELEOP varies, so frame / fps is not match time. See telemetry_clean.fit_clock.
+    The clock fits video -> match time (videos start with a title card and the
+    pause between AUTO and TELEOP varies; see telemetry_clean.fit_clock). The
+    readings (scores, FUEL counters, active-hub arrows) become the scoreboard
+    timeline in scoreboard.py.
     """
     cap = cv2.VideoCapture(str(video_path))
     total = cap.get(cv2.CAP_PROP_FRAME_COUNT) / fps
-    readings = []
+    readings, board = [], []
     t = 0.0
     y0, y1, x0, x1 = CLOCK_CROP
     while t < min(total, limit_sec):
@@ -458,9 +464,19 @@ def read_match_clock(video_path: Path, reader, fps: float, limit_sec: float = 24
             crop = frame[int(h * y0):int(h * y1), int(w * x0):int(w * x1)]
             texts = reader.readtext(crop, allowlist="0123456789:", detail=0)
             readings.append((t, parse_clock(texts)))
+            row = {"t": round(t, 2), "clock": readings[-1][1]}
+            for key, (fy0, fy1, fx0, fx1) in scoreboard.FIELDS.items():
+                c = frame[int(h * fy0):int(h * fy1), int(w * fx0):int(w * fx1)]
+                c = cv2.resize(c, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+                row[key] = scoreboard.parse_int(reader.readtext(c, allowlist="0123456789", detail=0))
+            hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+            for a, (fy0, fy1, fx0, fx1) in scoreboard.ARROWS.items():
+                row[f"{a}_arrow"] = round(scoreboard.yellow_share(
+                    hsv[int(h * fy0):int(h * fy1), int(w * fx0):int(w * fx1)]), 3)
+            board.append(row)
         t += CLOCK_SAMPLE_SEC
     cap.release()
-    return fit_clock(readings)
+    return fit_clock(readings), board
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -999,8 +1015,8 @@ def main(argv: Optional[List[str]] = None):
     # Starts empty so OCR & tracking dynamically lock true team numbers during match
     master_to_team: dict[str, str] = {}
 
-    reporter.phase("Match clock")
-    clock = read_match_clock(source_video, ocr_reader, fps)
+    reporter.phase("Scoreboard (clock, scores, FUEL counters, active hub)")
+    clock, board_readings = read_scoreboard(source_video, ocr_reader, fps)
     if clock.source == "scoreboard":
         match_end_frame = int((clock.video_time(MATCH_LEN) + 0.5) * fps)
         reporter.event(
@@ -1071,6 +1087,13 @@ def main(argv: Optional[List[str]] = None):
                 )
     stitcher = FieldStitcher()
 
+    # ── Second camera view (the bottom band), if calibrated for this event ──
+    view2_cfg = second_view.load_view2(homography.config_path.with_name(f"homography_{EVENT_KEY}_view2.json"))
+    view2_model = load_model(MODEL_PATH) if view2_cfg else None
+    view2_frames: list[dict] = []
+    if view2_cfg:
+        reporter.event(f"Second view calibrated: detecting in the bottom band every {VIEW2_EVERY} frames")
+
     raw_telemetry_records: list[dict] = []
     correction_events: list[dict] = []
 
@@ -1095,6 +1118,14 @@ def main(argv: Optional[List[str]] = None):
 
         # Crop bottom 35% to remove the split-screen overlay
         cropped_frame = frame[0:cropped_height, 0:width]
+
+        # The bottom band (second view): plain detection, merged after the match
+        if view2_model is not None and frame_idx % VIEW2_EVERY == 0:
+            band = frame[view2_cfg["band_y0"]:view2_cfg["band_y1"], 0:width]
+            r2 = view2_model.predict(band, imgsz=width, conf=0.25, verbose=False)[0]
+            view2_frames.append({"frame": frame_idx, "dets": [
+                {"cls": view2_model.names[int(b.cls)].lower(), "conf": round(float(b.conf), 3),
+                 "box": [round(float(v), 1) for v in b.xyxy[0]]} for b in r2.boxes]})
 
         # Run YOLO + BoT-SORT inference
         results = run_inference(model, cropped_frame)
@@ -1248,16 +1279,28 @@ def main(argv: Optional[List[str]] = None):
         "camera_check": camera_check,
         "homography": homography.effective.tolist() if homography.is_calibrated() else None,
         "ground_mode": GROUND_MODE,
+        "scoreboard_readings": board_readings,
+        "view2_config": ({**view2_cfg, "halves": [{**h, "H": h["H"].tolist()} for h in view2_cfg["halves"]]}
+                         if view2_cfg else None),
+        "view2_frames": view2_frames,
         "correction_events": correction_events,
     }
     raw_path = Path(TELEMETRY_PATH).with_name(f"raw_tracks_{MATCH_KEY}.json")
     with open(raw_path, "w") as f:
         json.dump({**meta, "records": raw_telemetry_records}, f)
-    teams, quality, cleaning = clean_records(
+    teams, quality, cleaning = clean_with_view2(
         raw_telemetry_records, correction_events, fps, clock, field,
-        rosters={"red": EXPECTED_RED, "blue": EXPECTED_BLUE},
+        {"red": EXPECTED_RED, "blue": EXPECTED_BLUE}, view2_frames, meta["view2_config"],
     )
-    telemetry_output = build_telemetry(meta, teams, quality, cleaning, clock, field)
+    if "view2" in cleaning:
+        reporter.event(f"Second view: {cleaning['view2']}")
+    telemetry_output = build_telemetry(
+        {k: v for k, v in meta.items() if k not in ("view2_frames", "scoreboard_readings")},
+        teams, quality, cleaning, clock, field)
+    add_game_events(telemetry_output, board_readings, clock, field)
+    reporter.event(f"Scoreboard: {telemetry_output['scoreboard_final']} | FUEL per robot (estimate): "
+                   + ", ".join(f"{k} {v['fuel_est']}" for k, v in telemetry_output['shots']['per_team'].items())
+                   + f" | unattributed {telemetry_output['shots']['unattributed']}")
     with open(TELEMETRY_PATH, "w") as f:
         json.dump(telemetry_output, f, indent=1)
     for team_id, q in quality.items():

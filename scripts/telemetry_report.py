@@ -16,7 +16,6 @@ from telemetry_clean import MATCH_LEN, load_field  # noqa: E402
 
 def report(path: Path, plot: Path | None = None) -> list[dict]:
     d = json.loads(path.read_text())
-    fps = d["fps"]
     field = load_field(d.get("field_id", "2026-welded"))
     rows = []
     for team, recs in d["teams"].items():
@@ -30,7 +29,7 @@ def report(path: Path, plot: Path | None = None) -> list[dict]:
         q = d.get("quality", {}).get(team, {})
         rows.append({
             "team": team, "alliance": alliance,
-            "coverage_pct": round(100 * len(set(f)) / (MATCH_LEN * fps), 1),
+            "coverage_pct": round(100 * len({int(r["time_sec"] * 10) for r in recs}) / (MATCH_LEN * 10), 1),
             "dup_frames": int(len(f) - len(set(f))),
             "jumps_gt_0.3m": int((step[df == 1] > 0.3).sum()),
             "speed_zero_pct": round(100 * float(np.mean(s == 0)), 1),

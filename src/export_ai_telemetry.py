@@ -124,6 +124,10 @@ def process_ai_telemetry(
         "blue_teams": sorted(blue),
         "teams_telemetry": {},
     }
+    if "scoreboard_final" in data:       # P2: the broadcast scoreboard
+        bundle["scoreboard_final"] = data["scoreboard_final"]
+        bundle["fuel_unattributed"] = data.get("shots", {}).get("unattributed", {})
+    shots = data.get("shots", {}).get("per_team", {})
     quality = data.get("quality", {})
     print(f"Processing AI Telemetry for Match {match_key} across {len(data.get('teams', {}))} teams...")
     for team_id, records in data.get("teams", {}).items():
@@ -136,6 +140,8 @@ def process_ai_telemetry(
             "team_id": team_id, "alliance": alliance, **summary,
             "quality": quality.get(team_id, {}),
         }
+        if team_id in shots:
+            bundle["teams_telemetry"][team_id]["shots"] = shots[team_id]
         print(f"  • Team {team_id} ({alliance}): p99 {summary['max_speed_mps']:.1f} m/s | "
               f"dist {summary['total_distance_m']:.1f} m | trench {summary['trench_crossings']} "
               f"bump {summary['bump_crossings']}")

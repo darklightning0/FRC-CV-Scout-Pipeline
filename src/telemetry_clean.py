@@ -56,7 +56,7 @@ GAP_SPLIT_SEC = 0.5           # no smoothing across gaps longer than this
 FIT_HALF_SEC = 0.15           # local linear fit window: +-0.15 s
 COURSE_MIN_SPEED = 0.3        # below this the direction of travel is noise
 
-ID_RANK = {"ocr": 0, "master": 1, "provisional": 2}
+ID_RANK = {"ocr": 0, "master": 1, "provisional": 2, "view2": 3}   # view2: second_view.py
 
 
 # ---------------------------------------------------------------------------
@@ -263,6 +263,8 @@ def find_ghosts(records: list[dict], confirmed: dict, fps: float) -> dict:
     for key, recs in groups.items():
         if key[0] == "t" and key[1] in confirmed:
             continue
+        if any(r.get("source") == "view2" for r in recs):
+            continue          # already tracklets given to a robot (second_view.py)
         frames = [r["frame"] for r in recs]
         life = (max(frames) - min(frames)) / fps
         xs = np.array([r["x_m"] for r in recs])
@@ -344,7 +346,9 @@ def clean_records(
     cross = 0
     for r in recs:
         tid, mid = r.get("track_id"), r.get("master_id")
-        if tid in confirmed:
+        if r.get("source") == "view2":
+            team, src = str(r["provisional_team"]), "view2"
+        elif tid in confirmed:
             team, src = confirmed[tid], "ocr"
         elif mid in master_team:
             team, src = master_team[mid], "master"
@@ -358,7 +362,6 @@ def clean_records(
             continue
         by_team[team].append({**r, "_id": src})
 
-    match_frames = MATCH_LEN * fps
     teams, quality = {}, {}
     for team, rs in by_team.items():
         q = Counter()
@@ -434,10 +437,13 @@ def clean_records(
         ids = Counter(r["id"] for r in result)
         quality[team] = {
             "samples": len(result),
-            "coverage_pct": round(100.0 * len(result) / match_frames, 1),
+            # share of the match's 0.1 s steps with a sample (the second view runs at 10-20 Hz)
+            "coverage_pct": round(100.0 * len({int(r["time_sec"] * 10) for r in result})
+                                  / (MATCH_LEN * 10), 1),
             "segments": len(by_seg),
             "id_ocr_pct": round(100.0 * ids["ocr"] / len(result), 1) if result else 0.0,
             "id_provisional_pct": round(100.0 * ids["provisional"] / len(result), 1) if result else 0.0,
+            "view2_pct": round(100.0 * ids["view2"] / len(result), 1) if result else 0.0,
             "dropped_duplicates": q["duplicates"],
             "dropped_jumps": q["jumps"],
             "dropped_out_of_field": q["out_of_field"],
@@ -449,6 +455,25 @@ def clean_records(
         "cross_alliance_names_dropped": cross,
         "confirmed_tracks": len(confirmed),
     }
+    return teams, quality, report
+
+
+def clean_with_view2(raw_records: list[dict], correction_events: list[dict], fps: float,
+                     clock: ClockSync, field: Field, rosters: dict,
+                     view2_frames: Optional[list] = None, view2_cfg: Optional[dict] = None):
+    """clean_records, then (if the video has a second view) a second pass with
+    the second view's tracklets filling what the main view missed."""
+    teams, quality, report = clean_records(raw_records, correction_events, fps, clock, field, rosters)
+    if not view2_frames or not view2_cfg:
+        return teams, quality, report
+    import second_view
+    cfg = {**view2_cfg, "halves": [{**h, "H": np.asarray(h["H"], dtype=float)} for h in view2_cfg["halves"]]}
+    alliance_of = {str(t): a for a in ("red", "blue") for t in rosters.get(a, [])}
+    m0, m1 = clock.video_time(0.0) * fps, clock.video_time(MATCH_LEN) * fps
+    frames = [f for f in view2_frames if m0 <= f["frame"] <= m1]
+    extra, v2 = second_view.merge_records(frames, cfg, teams, alliance_of, fps, field)
+    teams, quality, report = clean_records(raw_records + extra, correction_events, fps, clock, field, rosters)
+    report["view2"] = v2
     return teams, quality, report
 
 
@@ -481,15 +506,34 @@ def reclean_file(raw_path: Path, out_path: Optional[Path] = None,
         raw["ground_mode"] = ground
     field = load_field(raw.get("field_id", DEFAULT_FIELD_ID))
     clock = ClockSync(raw["clock"].get("auto_offset_sec"), raw["clock"].get("teleop_offset_sec"))
-    teams, quality, report = clean_records(
+    teams, quality, report = clean_with_view2(
         raw["records"], raw["correction_events"], raw["fps"], clock, field,
-        rosters={"red": raw.get("red_teams", []), "blue": raw.get("blue_teams", [])})
-    meta = {k: v for k, v in raw.items() if k not in ("records",)}
+        {"red": raw.get("red_teams", []), "blue": raw.get("blue_teams", [])},
+        raw.get("view2_frames"), raw.get("view2_config"))
+    meta = {k: v for k, v in raw.items() if k not in ("records", "view2_frames", "scoreboard_readings")}
     out = build_telemetry(meta, teams, quality, report, clock, field)
+    add_game_events(out, raw.get("scoreboard_readings", []), clock, field)
     out_path = Path(out_path) if out_path else Path(raw_path).with_name(
         Path(raw_path).name.replace("raw_tracks_", "telemetry_"))
     out_path.write_text(json.dumps(out, indent=1))
     return out_path
+
+
+def add_game_events(out: dict, board_readings: list, clock: ClockSync, field: Field) -> dict:
+    """Scoreboard timeline, FUEL events and the per-robot shot estimate (P2)."""
+    if not board_readings:
+        return out
+    import scoreboard
+    import shots
+    tl = scoreboard.build_timeline(board_readings, clock.match_time)
+    events = scoreboard.fuel_events(tl)
+    alliance_of = {str(t): "red" for t in out.get("red_teams", [])}
+    alliance_of.update({str(t): "blue" for t in out.get("blue_teams", [])})
+    out["scoreboard"] = tl
+    out["scoreboard_final"] = scoreboard.summary(tl)
+    out["fuel_events"] = events
+    out["shots"] = shots.attribute(events, out["teams"], alliance_of, field)
+    return out
 
 
 def build_telemetry(meta: dict, teams: dict, quality: dict, report: dict,

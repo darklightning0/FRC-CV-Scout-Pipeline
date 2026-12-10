@@ -153,6 +153,16 @@ New Match Strategy UI: enable **CV trails** on Field Strategy; stacked 3-color h
   python scripts/ground_check.py outputs/<key>/telemetry_<key>.json
   ```
   It reports the share of samples past a guardrail or inside the hub or a trench leg, which should stay well under 1 %.
+- **The scoreboard and shots (since P2).** The pipeline reads the scores, the FUEL counters and the active-hub arrows twice a second. The log ends with a line like "Scoreboard: … | FUEL per robot (estimate): …". A FUEL count per robot is an estimate (see `docs/TELEMETRY_FORMAT.md`).
+- **The second camera view (since P2).** If `config/homography_<event>_view2.json` exists, the bottom band is detected every 3 frames and merged where the main view lost a robot (log: "Second view: …"). To calibrate it for a new event or broadcast layout, no clicking is needed:
+  1. run the match once (main view only);
+  2. collect band boxes over that match: `python scripts/band_dets.py outputs/<key>/<key>_source.mp4 band_dets.json`;
+  3. run:
+     ```bash
+     python scripts/calibrate_view2.py --event <event> --band-dets band_dets.json \
+         --telemetry outputs/<key>/telemetry_<key>.json --overlay frame.png
+     ```
+  4. check `view2_overlay.jpg`: the hubs, bumps and towers should sit on the real ones.
 - **Tests:** `python -m pytest tests`.
 - **Further reading:** the format is in `docs/TELEMETRY_FORMAT.md`, and why it changed is in `docs/REVIEW-2026-12-10.md`.
 

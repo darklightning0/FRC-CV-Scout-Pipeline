@@ -20,6 +20,10 @@ field_id, clock {source, auto_offset_sec, teleop_offset_sec, votes},
 camera_check {verdict same|moved|different|reference_saved, inliers, shift_px},
 homography (3x3, pixels -> field, the camera correction included), ground_mode,
 correction_events [{frame, track_id, team}],      # OCR confirmations
+scoreboard_readings [{t, clock, red_score, blue_score, red_fuel, blue_fuel,
+                      red_arrow, blue_arrow}],       # raw overlay OCR, twice a second (P2)
+view2_config {band_y0, band_y1, halves [{name, x0, x1, H, field_x}], calibration} | null,
+view2_frames [{frame, dets [{cls, conf, box}]}],   # second-view boxes, band pixels (P2)
 records [{frame, master_id, track_id, provisional_team, x_m, y_m, width_m, conf, box}]
 ```
 
@@ -41,9 +45,19 @@ ground_mode, camera_check,
 teams { "<team>": [ {frame, time_sec, video_sec, x_m, y_m, speed_mps,
                      vx_mps, vy_mps, course_deg, seg, id} ] },
 quality { "<team>": {samples, coverage_pct, segments, id_ocr_pct,
-                     id_provisional_pct, dropped_duplicates, dropped_jumps,
+                     id_provisional_pct, view2_pct, dropped_duplicates, dropped_jumps,
                      dropped_out_of_field, handovers} },
-cleaning {ghost_tracks [{track, reason}], ghost_samples_dropped, confirmed_tracks}
+cleaning {ghost_tracks [{track, reason}], ghost_samples_dropped, confirmed_tracks,
+          view2 {band_points, unexplained, tracklets, assigned_points, per_team}},
+scoreboard {t [], red_score [], blue_score [], red_fuel [], blue_fuel [],
+            red_active [], blue_active []},             # 2 Hz, match time (P2)
+scoreboard_final {red_score, blue_score, red_fuel, blue_fuel},
+fuel_events [{t, alliance, delta, active}],
+shots {method {window_s, range_m, max_speed_mps},
+       per_team {"<team>": {fuel_est, scoring_windows, median_spot_m,
+                            median_distance_to_hub_m}},
+       fuel_total {red, blue}, unattributed {red?, blue?},
+       events [{t, alliance, delta, active, credit {team: fuel}}]}
 ```
 
 - There is at most one sample per team per video frame.
@@ -51,7 +65,9 @@ cleaning {ghost_tracks [{track, reason}], ghost_samples_dropped, confirmed_track
 - `id`:
   - `ocr`: the track's bumper was read;
   - `master`: the stitcher slot that held a read track;
-  - `provisional`: the pigeonhole rule only. Treat it with care.
+  - `provisional`: the pigeonhole rule only. Treat it with care;
+  - `view2`: from the second camera view (P2): a tracklet the main view could not explain, given to the one robot of that alliance missing there. It is used only where the main view has no sample, at 10–20 Hz.
+- `coverage_pct` is the share of the match's 0.1 s steps with a sample.
 - `course_deg` is the direction of travel (0 = +x, counter-clockwise), or null below 0.3 m/s. A swerve robot's heading can differ from its course.
 
 ## `ai_scout_bundle_<key>.json` (`schema_version: 2`)
@@ -65,3 +81,13 @@ The schema 1 fields are unchanged in name, so the web app's `cvTelemetryAdapter`
 **New fields:**
 - top level: `field_id`, `time_base`, `clock`;
 - per team: `moving_pct`, `other_crossings`, and `quality` (copied from the telemetry).
+
+**P2 fields:**
+- top level: `scoreboard_final` and `fuel_unattributed`;
+- per team: `shots` (from `telemetry.shots.per_team`).
+
+## The scoreboard and shots (P2)
+
+- `red_fuel` / `blue_fuel` are the counters beside each alliance's flag: **FUEL scored**. They equal the score in AUTO; later the score runs above them by the non-FUEL points (the tower, fouls). Scores and counters only rise, so a reading that breaks that is a misread and is dropped.
+- `*_active` is the yellow arrow by the counter: that alliance's hub is active.
+- `shots.per_team.fuel_est` is **an estimate**. Each counter rise is shared among the alliance's robots that were within 7 m of their own hub and at 1.5 m/s or slower in the 3.0–0.3 s before it. A rise with no such robot stays `unattributed`. A robot parked near its hub gets an equal share whether or not it shoots.
