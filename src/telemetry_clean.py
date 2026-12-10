@@ -1,0 +1,500 @@
+"""
+telemetry_clean.py — turn raw per-frame robot records into clean match telemetry.
+
+Pure functions (no video, no models), so every step is unit-tested in
+tests/test_telemetry_clean.py and can be re-run on a saved raw file:
+
+    python src/telemetry_clean.py outputs/<key>/raw_tracks_<key>.json
+
+Steps (review 2026-12-10, P0):
+  1. Match time from the broadcast clock (AUTO and TELEOP offsets fitted
+     separately; the real pause between them varies), records outside
+     0..163 s dropped.
+  2. Identity per record: OCR-confirmed track > master slot > provisional.
+  3. Ghost tracks dropped: never OCR-confirmed and either standing still for
+     the whole of their life or narrower than any robot.
+  4. Points well outside the field dropped (the homography no longer clamps).
+  5. One position per team per frame.
+  6. Jumps faster than a robot can drive rejected; a jump that persists starts
+     a new segment (an identity hand-over), and segments split at gaps.
+  7. Position and velocity from a local linear fit in time, within a segment.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field as dc_field
+from pathlib import Path
+from typing import Iterable, Optional
+
+import numpy as np
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+FIELDS_DIR = PROJECT_ROOT / "config" / "fields"
+DEFAULT_FIELD_ID = "2026-welded"
+
+# 2026 match timeline (seconds from the start of AUTO), as in robot_gym.
+AUTO_LEN = 20.0
+TELEOP_START = 23.0
+TELEOP_CLOCK = 140.0          # the broadcast clock shows 2:20 at TELEOP start
+END_GAME_START = 133.0
+MATCH_LEN = 163.0
+
+# Cleaning parameters.
+GHOST_MIN_SEC = 8.0           # judge a track only after it lived this long
+                              # (robots park to shoot for a few seconds)
+GHOST_MAX_EXTENT_M = 0.4      # ... and it never left a 0.4 m box
+GHOST_MAX_WIDTH_M = 0.35      # narrower than any robot with bumpers
+FIELD_MARGIN_M = 0.3          # tolerated overshoot past the walls
+V_MAX = 6.0                   # m/s, faster than any 2026 robot
+JUMP_SLACK_M = 0.3            # position noise allowed on top of V_MAX * dt
+RESET_AFTER_SEC = 0.5         # a jump that persists this long is a hand-over
+GAP_SPLIT_SEC = 0.5           # no smoothing across gaps longer than this
+FIT_HALF_SEC = 0.15           # local linear fit window: +-0.15 s
+COURSE_MIN_SPEED = 0.3        # below this the direction of travel is noise
+
+ID_RANK = {"ocr": 0, "master": 1, "provisional": 2}
+
+
+# ---------------------------------------------------------------------------
+# Field
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Field:
+    id: str
+    w: float
+    h: float
+    blue_zone_x: float          # blue alliance zone: x < blue_zone_x
+    red_zone_x: float           # red alliance zone: x > red_zone_x
+    hub_x: tuple                # hub centre lines (blue, red)
+    trench_y: tuple             # trench lanes: y < trench_y[0] or y > trench_y[1]
+    bumps_y: list = dc_field(default_factory=list)   # [(y0, y1), ...]
+
+    def zone(self, x: float) -> str:
+        if x < self.blue_zone_x:
+            return "blue"
+        if x > self.red_zone_x:
+            return "red"
+        return "neutral"
+
+    def lane(self, y: float) -> str:
+        """What a robot crossing the hub line at this y drives through."""
+        if y < self.trench_y[0] or y > self.trench_y[1]:
+            return "trench"
+        for y0, y1 in self.bumps_y:
+            if y0 <= y <= y1:
+                return "bump"
+        return "other"
+
+    def inside(self, x: float, y: float, margin: float = 0.0) -> bool:
+        return -margin <= x <= self.w + margin and -margin <= y <= self.h + margin
+
+
+def load_field(field_id: str = DEFAULT_FIELD_ID) -> Field:
+    data = json.loads((FIELDS_DIR / f"{field_id}.json").read_text())
+    w, h = data["w"], data["h"]
+    lines = {(l.get("alliance") or ""): l["x"] for l in data.get("lines", [])}
+    els = data["elements"]
+
+    def blue_side(name):
+        return [e for e in els if e["name"].startswith(name) and (e["x0"] + e["x1"]) / 2 < w / 2]
+
+    hub = blue_side("Hub")[0]
+    hub_blue = (hub["x0"] + hub["x1"]) / 2
+    legs = sorted(blue_side("Trench leg"), key=lambda e: e["y0"])
+    bumps = sorted((e["y0"], e["y1"]) for e in blue_side("Bump"))
+    return Field(
+        id=data["id"], w=w, h=h,
+        blue_zone_x=lines.get("blue", 4.0287),
+        red_zone_x=lines.get("red", w - 4.0287),
+        hub_x=(hub_blue, w - hub_blue),
+        trench_y=(legs[0]["y0"], legs[-1]["y1"]),
+        bumps_y=bumps,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Match clock
+# ---------------------------------------------------------------------------
+
+_CLOCK_RE = re.compile(r"^(\d{1,2})[:.;]?(\d{2})$")
+
+
+def parse_clock(texts: Iterable[str]) -> Optional[int]:
+    """'1:52' / '152' / ['1', ':52'] -> 112 seconds; None if unreadable."""
+    s = "".join(texts).replace(" ", "")
+    m = _CLOCK_RE.match(s)
+    if not m:
+        return None
+    mins, secs = int(m.group(1)), int(m.group(2))
+    if secs >= 60 or mins > 2:
+        return None
+    total = mins * 60 + secs
+    return total if total <= TELEOP_CLOCK else None
+
+
+def _best_offset(intervals: list[tuple[float, float]]) -> tuple[Optional[float], int]:
+    """The point covered by the most (lo, hi] intervals: (midpoint, votes)."""
+    if not intervals:
+        return None, 0
+    ev = sorted([(lo, 1) for lo, _ in intervals] + [(hi, -1) for _, hi in intervals],
+                key=lambda e: (e[0], e[1]))
+    best, cur, best_lo, best_hi = 0, 0, None, None
+    for i, (x, d) in enumerate(ev):
+        cur += d
+        if cur > best and i + 1 < len(ev):
+            best, best_lo, best_hi = cur, x, ev[i + 1][0]
+    if best_lo is None:
+        return None, 0
+    return (best_lo + best_hi) / 2, best
+
+
+@dataclass
+class ClockSync:
+    off_auto: Optional[float]   # video_t - match_t during AUTO
+    off_tele: Optional[float]   # video_t - match_t during TELEOP
+    votes_auto: int = 0
+    votes_tele: int = 0
+
+    @property
+    def source(self) -> str:
+        if self.off_auto is None and self.off_tele is None:
+            return "video"
+        return "scoreboard"
+
+    def _ab(self):
+        a = self.off_auto if self.off_auto is not None else self.off_tele
+        b = self.off_tele if self.off_tele is not None else self.off_auto
+        return (a or 0.0), (b or 0.0)
+
+    def match_time(self, video_t: float) -> float:
+        if self.source == "video":
+            return video_t
+        a, b = self._ab()
+        if video_t - a <= AUTO_LEN:
+            return video_t - a
+        if video_t - b >= TELEOP_START:
+            return video_t - b
+        span = (b + TELEOP_START) - (a + AUTO_LEN)
+        if span <= 0:
+            return AUTO_LEN
+        return AUTO_LEN + (TELEOP_START - AUTO_LEN) * (video_t - (a + AUTO_LEN)) / span
+
+    def video_time(self, match_t: float) -> float:
+        if self.source == "video":
+            return match_t
+        a, b = self._ab()
+        if match_t <= AUTO_LEN:
+            return match_t + a
+        if match_t >= TELEOP_START:
+            return match_t + b
+        f = (match_t - AUTO_LEN) / (TELEOP_START - AUTO_LEN)
+        return (a + AUTO_LEN) + f * ((b + TELEOP_START) - (a + AUTO_LEN))
+
+    def to_json(self) -> dict:
+        return {
+            "source": self.source,
+            "auto_offset_sec": None if self.off_auto is None else round(self.off_auto, 3),
+            "teleop_offset_sec": None if self.off_tele is None else round(self.off_tele, 3),
+            "votes": {"auto": self.votes_auto, "teleop": self.votes_tele},
+        }
+
+
+def fit_clock(readings: list[tuple[float, Optional[int]]], min_votes: int = 3) -> ClockSync:
+    """Fit video->match time from (video_t, clock seconds shown) samples.
+
+    The broadcast clock counts AUTO down from 0:20 and TELEOP from 2:20 and
+    shows the ceiling of the time left, so a reading c at video time t puts
+    the match time in a 1 s interval. The offset is the value most intervals
+    agree on; misreads simply lose the vote. Readings of 0:20 / 2:20 (held
+    before a period starts) and 0:00 (held after) carry no timing.
+    """
+    readings = sorted((t, c) for t, c in readings if c is not None)
+    first_tele = next((t for t, c in readings if c > AUTO_LEN), None)
+    auto_iv, tele_iv = [], []
+    for t, c in readings:
+        if c <= 0:
+            continue
+        if c > AUTO_LEN or (first_tele is not None and t >= first_tele):
+            if c >= TELEOP_CLOCK:
+                continue
+            m_lo = TELEOP_START + (TELEOP_CLOCK - c)          # match_t in [m_lo, m_lo + 1)
+            tele_iv.append((t - m_lo - 1, t - m_lo))
+        elif c < AUTO_LEN:
+            m_lo = AUTO_LEN - c
+            auto_iv.append((t - m_lo - 1, t - m_lo))
+    oa, va = _best_offset(auto_iv)
+    ot, vt = _best_offset(tele_iv)
+    if va < min_votes:
+        oa, va = None, va
+    if vt < min_votes:
+        ot, vt = None, vt
+    return ClockSync(oa, ot, va, vt)
+
+
+# ---------------------------------------------------------------------------
+# Tracks
+# ---------------------------------------------------------------------------
+
+def confirmed_tracks(correction_events: list[dict]) -> dict:
+    """BoT-SORT track id -> team, by majority of OCR confirmations."""
+    votes: dict = defaultdict(Counter)
+    for ev in correction_events:
+        if ev.get("track_id") is not None and ev.get("team"):
+            votes[ev["track_id"]][str(ev["team"])] += 1
+    return {tid: c.most_common(1)[0][0] for tid, c in votes.items()}
+
+
+def _group_key(rec: dict):
+    tid = rec.get("track_id")
+    return ("t", tid) if tid is not None else ("m", rec.get("master_id"))
+
+
+def find_ghosts(records: list[dict], confirmed: dict, fps: float) -> dict:
+    """Groups (BoT-SORT tracks) that are not robots -> reason."""
+    groups: dict = defaultdict(list)
+    for r in records:
+        groups[_group_key(r)].append(r)
+    ghosts = {}
+    for key, recs in groups.items():
+        if key[0] == "t" and key[1] in confirmed:
+            continue
+        frames = [r["frame"] for r in recs]
+        life = (max(frames) - min(frames)) / fps
+        xs = np.array([r["x_m"] for r in recs])
+        ys = np.array([r["y_m"] for r in recs])
+        widths = [r["width_m"] for r in recs if r.get("width_m") is not None]
+        if widths and len(widths) >= 10 and float(np.median(widths)) < GHOST_MAX_WIDTH_M:
+            ghosts[key] = f"narrow ({float(np.median(widths)):.2f} m)"
+            continue
+        if life >= GHOST_MIN_SEC:
+            ext = max(np.percentile(xs, 95) - np.percentile(xs, 5),
+                      np.percentile(ys, 95) - np.percentile(ys, 5))
+            if ext < GHOST_MAX_EXTENT_M:
+                ghosts[key] = f"static for {life:.0f} s (moved {ext:.2f} m)"
+    return ghosts
+
+
+def _local_fit(t: np.ndarray, v: np.ndarray, half: float):
+    """Local linear fit at every sample: (value, slope)."""
+    lo = np.searchsorted(t, t - half, side="left")
+    hi = np.searchsorted(t, t + half, side="right")
+    c = lambda a: np.concatenate([[0.0], np.cumsum(a)])
+    tc = t - t[0]
+    St, Stt = c(tc), c(tc * tc)
+    Sv, Stv = c(v), c(tc * v)
+    k = hi - lo
+    st, stt = St[hi] - St[lo], Stt[hi] - Stt[lo]
+    sv, stv = Sv[hi] - Sv[lo], Stv[hi] - Stv[lo]
+    den = k * stt - st * st
+    ok = (k >= 3) & (np.abs(den) > 1e-12)
+    slope = np.where(ok, (k * stv - st * sv) / np.where(ok, den, 1.0), 0.0)
+    icpt = np.where(ok, (sv - slope * st) / np.maximum(k, 1), v)
+    val = np.where(ok, icpt + slope * tc, v)
+    return val, slope
+
+
+def clean_records(
+    raw_records: list[dict],
+    correction_events: list[dict],
+    fps: float,
+    clock: Optional[ClockSync] = None,
+    field: Optional[Field] = None,
+    rosters: Optional[dict] = None,
+) -> tuple[dict, dict, dict]:
+    """Raw per-frame records -> (teams, quality, report).
+
+    rosters: {"red": [...], "blue": [...]}. A name from the other alliance is
+    refused: BoT-SORT track ids ignore the class, so a red box can inherit a
+    blue robot's track id and with it a blue team number.
+
+    teams:   team -> [{frame, time_sec, video_sec, x_m, y_m, speed_mps,
+                       vx_mps, vy_mps, course_deg, seg, id}]
+    quality: team -> counts and percentages
+    report:  ghosts and global counts
+    """
+    clock = clock or ClockSync(None, None)
+    field = field or load_field()
+    confirmed = confirmed_tracks(correction_events)
+
+    # 1. match window
+    recs = []
+    for r in raw_records:
+        m = clock.match_time(r["frame"] / fps)
+        if 0.0 <= m <= MATCH_LEN:
+            recs.append({**r, "_m": m})
+
+    # 3. ghosts (judged before naming, on whole tracks)
+    ghosts = find_ghosts(recs, confirmed, fps)
+    ghost_n = sum(1 for r in recs if _group_key(r) in ghosts)
+    recs = [r for r in recs if _group_key(r) not in ghosts]
+
+    # 2. identity
+    master_votes: dict = defaultdict(Counter)
+    for r in recs:
+        if r.get("track_id") in confirmed and r.get("master_id"):
+            master_votes[r["master_id"]][confirmed[r["track_id"]]] += 1
+    master_team = {m: c.most_common(1)[0][0] for m, c in master_votes.items()}
+    by_team: dict = defaultdict(list)
+    rosters = {k: {str(t) for t in v} for k, v in (rosters or {}).items() if v}
+    cross = 0
+    for r in recs:
+        tid, mid = r.get("track_id"), r.get("master_id")
+        if tid in confirmed:
+            team, src = confirmed[tid], "ocr"
+        elif mid in master_team:
+            team, src = master_team[mid], "master"
+        elif r.get("provisional_team"):
+            team, src = str(r["provisional_team"]), "provisional"
+        else:
+            continue
+        side = (mid or "").split("_")[0]
+        if side in rosters and team not in rosters[side]:
+            cross += 1
+            continue
+        by_team[team].append({**r, "_id": src})
+
+    match_frames = MATCH_LEN * fps
+    teams, quality = {}, {}
+    for team, rs in by_team.items():
+        q = Counter()
+        # 4. outside the field
+        kept = []
+        for r in rs:
+            if field.inside(r["x_m"], r["y_m"], FIELD_MARGIN_M):
+                kept.append(r)
+            else:
+                q["out_of_field"] += 1
+        # 5 + 6. one per frame, jump gate, segments
+        frames: dict = defaultdict(list)
+        for r in kept:
+            frames[r["frame"]].append(r)
+        out, seg = [], 0
+        last = None          # last accepted record
+        prev_m = None        # match time of the last record seen (accepted or not)
+        reject_since = None
+        for f in sorted(frames):
+            cands = frames[f]
+            if len(cands) > 1:
+                q["duplicates"] += len(cands) - 1
+            if last is None:
+                cand = min(cands, key=lambda r: ID_RANK[r["_id"]])
+            else:
+                cand = min(cands, key=lambda r: (ID_RANK[r["_id"]],
+                           math.hypot(r["x_m"] - last["x_m"], r["y_m"] - last["y_m"])))
+            gap = prev_m is not None and cand["_m"] - prev_m > GAP_SPLIT_SEC
+            prev_m = cand["_m"]
+            if last is not None:
+                dt = cand["_m"] - last["_m"]
+                d = math.hypot(cand["x_m"] - last["x_m"], cand["y_m"] - last["y_m"])
+                if gap:
+                    seg += 1
+                    reject_since = None
+                elif d > V_MAX * dt + JUMP_SLACK_M:
+                    if reject_since is None:
+                        reject_since = cand["_m"]
+                    if cand["_m"] - reject_since < RESET_AFTER_SEC:
+                        q["jumps"] += 1
+                        continue
+                    seg += 1          # the jump persisted: a new segment from here
+                    q["handovers"] += 1
+                reject_since = None
+            out.append({**cand, "_seg": seg})
+            last = cand
+        # 7. local linear fit per segment
+        result = []
+        by_seg: dict = defaultdict(list)
+        for r in out:
+            by_seg[r["_seg"]].append(r)
+        for s, rs2 in sorted(by_seg.items()):
+            t = np.array([r["_m"] for r in rs2])
+            x, vx = _local_fit(t, np.array([r["x_m"] for r in rs2]), FIT_HALF_SEC)
+            y, vy = _local_fit(t, np.array([r["y_m"] for r in rs2]), FIT_HALF_SEC)
+            for i, r in enumerate(rs2):
+                sp = float(math.hypot(vx[i], vy[i]))
+                result.append({
+                    "frame": r["frame"],
+                    "time_sec": round(float(t[i]), 3),
+                    "video_sec": round(r["frame"] / fps, 3),
+                    "x_m": round(float(x[i]), 3),
+                    "y_m": round(float(y[i]), 3),
+                    "speed_mps": round(sp, 2),
+                    "vx_mps": round(float(vx[i]), 2),
+                    "vy_mps": round(float(vy[i]), 2),
+                    "course_deg": round(math.degrees(math.atan2(vy[i], vx[i])), 1)
+                    if sp >= COURSE_MIN_SPEED else None,
+                    "seg": s,
+                    "id": r["_id"],
+                })
+        teams[team] = result
+        ids = Counter(r["id"] for r in result)
+        quality[team] = {
+            "samples": len(result),
+            "coverage_pct": round(100.0 * len(result) / match_frames, 1),
+            "segments": len(by_seg),
+            "id_ocr_pct": round(100.0 * ids["ocr"] / len(result), 1) if result else 0.0,
+            "id_provisional_pct": round(100.0 * ids["provisional"] / len(result), 1) if result else 0.0,
+            "dropped_duplicates": q["duplicates"],
+            "dropped_jumps": q["jumps"],
+            "dropped_out_of_field": q["out_of_field"],
+            "handovers": q["handovers"],
+        }
+    report = {
+        "ghost_tracks": [{"track": list(k), "reason": v} for k, v in ghosts.items()],
+        "ghost_samples_dropped": ghost_n,
+        "cross_alliance_names_dropped": cross,
+        "confirmed_tracks": len(confirmed),
+    }
+    return teams, quality, report
+
+
+# ---------------------------------------------------------------------------
+# Re-run on a saved raw file
+# ---------------------------------------------------------------------------
+
+def reclean_file(raw_path: Path, out_path: Optional[Path] = None) -> Path:
+    """Rebuild telemetry_<key>.json from raw_tracks_<key>.json without inference."""
+    raw = json.loads(Path(raw_path).read_text())
+    field = load_field(raw.get("field_id", DEFAULT_FIELD_ID))
+    clock = ClockSync(raw["clock"].get("auto_offset_sec"), raw["clock"].get("teleop_offset_sec"))
+    teams, quality, report = clean_records(
+        raw["records"], raw["correction_events"], raw["fps"], clock, field,
+        rosters={"red": raw.get("red_teams", []), "blue": raw.get("blue_teams", [])})
+    meta = {k: v for k, v in raw.items() if k not in ("records",)}
+    out = build_telemetry(meta, teams, quality, report, clock, field)
+    out_path = Path(out_path) if out_path else Path(raw_path).with_name(
+        Path(raw_path).name.replace("raw_tracks_", "telemetry_"))
+    out_path.write_text(json.dumps(out, indent=1))
+    return out_path
+
+
+def build_telemetry(meta: dict, teams: dict, quality: dict, report: dict,
+                    clock: ClockSync, field: Field) -> dict:
+    return {
+        "telemetry_version": 2,
+        "match_key": meta.get("match_key"),
+        "event_key": meta.get("event_key"),
+        "fps": meta.get("fps"),
+        "roster_source": meta.get("roster_source"),
+        "red_teams": meta.get("red_teams", []),
+        "blue_teams": meta.get("blue_teams", []),
+        "processed_at": meta.get("processed_at"),
+        "field_id": field.id,
+        "field_dimensions_m": {"length": field.w, "width": field.h},
+        "time_base": "match" if clock.source == "scoreboard" else "video",
+        "clock": clock.to_json(),
+        "teams": teams,
+        "quality": quality,
+        "cleaning": report,
+        "correction_events": meta.get("correction_events", []),
+    }
+
+
+if __name__ == "__main__":
+    import sys
+    for p in sys.argv[1:]:
+        print("wrote", reclean_file(Path(p)))

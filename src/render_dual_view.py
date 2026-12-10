@@ -24,8 +24,8 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 FIELD_IMAGE_PATH = PROJECT_ROOT / "src" / "2026_Field_Crop_No-Fuel_White.png"
 
 # Standard FRC Field Dimensions (Meters)
-FIELD_LENGTH_M = 16.54
-FIELD_WIDTH_M = 8.21
+FIELD_LENGTH_M = 16.541  # 2026 field, config/fields/2026-welded.json
+FIELD_WIDTH_M = 8.069
 
 # Team Color Palette (BGR for OpenCV)
 SPECIFIC_TEAM_COLORS = [

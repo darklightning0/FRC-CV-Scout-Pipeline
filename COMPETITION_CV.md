@@ -129,6 +129,22 @@ After pulling the latest code:
 
 New Match Strategy UI: enable **CV trails** on Field Strategy; stacked 3-color heatmaps + defense hot zones appear in the CV panel. Pick Lists can sort/filter by CV opponent zone % and crossings.
 
+### Clean telemetry (since 2026-12-10)
+
+- **Times are match seconds.** The pipeline reads the broadcast clock (top centre of the FIRST 2026 overlay) and fits AUTO and TELEOP separately. If the log says "Scoreboard clock unreadable", times are video seconds and the bundle says `time_base: "video"`.
+- **Each run also writes `raw_tracks_<key>.json`.** Tune the clean-up and rebuild without inference:
+  ```bash
+  python src/telemetry_clean.py outputs/<key>/raw_tracks_<key>.json
+  python src/export_ai_telemetry.py --telemetry outputs/<key>/telemetry_<key>.json --output outputs/<key>/ai_scout_bundle_<key>.json
+  ```
+- **The noise report:**
+  ```bash
+  python scripts/telemetry_report.py outputs/<key>/telemetry_<key>.json --plot /tmp/tracks.png
+  ```
+  It reports coverage, duplicates, jumps, speeds, OCR share and segments per team.
+- **Tests:** `python -m pytest tests`.
+- **Further reading:** the format is in `docs/TELEMETRY_FORMAT.md`, and why it changed is in `docs/REVIEW-2026-12-10.md`.
+
 ## 6. YouTube 403 mitigations
 
 1. `brew install ffmpeg` / ensure ffmpeg on PATH  

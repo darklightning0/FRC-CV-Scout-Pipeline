@@ -27,6 +27,9 @@ if sys_src not in sys.path:
     sys.path.insert(0, sys_src)
 
 from homography import HomographyEngine
+from telemetry_clean import (
+    MATCH_LEN, ClockSync, build_telemetry, clean_records, fit_clock, load_field, parse_clock,
+)
 
 # ---------------------------------------------------------------------------
 # Resolve project paths relative to this script
@@ -57,7 +60,14 @@ OUTPUT_VIDEO = OUTPUT_DIR / "annotated_last_run.mp4"
 # Livestream YT cuts usually start on-field already. Skipping 3s dropped real auto
 # departures (robots left the trench before the first exported waypoint).
 COVER_DURATION_SEC   = 0
-MATCH_END_SEC        = 180     # After 3 minutes the video shows results — stop
+MATCH_END_SEC        = 180     # Fallback only: the scoreboard clock sets the real end
+CLOCK_SAMPLE_SEC     = 0.5     # Read the broadcast clock twice a second
+# The FIRST 2026 broadcast overlay: the match clock sits top centre.
+CLOCK_CROP           = (0.055, 0.125, 0.465, 0.535)   # y0, y1, x0, x1 as fractions
+FIELD_ID             = '2026-welded'
+# Set in main(): alliance -> expected team numbers. Track ids ignore the class,
+# so a name is only used on a box of its own alliance.
+ALLIANCE_ROSTER: dict[str, set] = {}
 RESULTS_SCREEN_SEC   = 200     # ~3:20 — the post-match results screen with team numbers
 
 # ---------------------------------------------------------------------------
@@ -426,6 +436,30 @@ def extract_teams_from_results_screen(
     return red_teams, blue_teams
 
 
+def read_match_clock(video_path: Path, reader, fps: float, limit_sec: float = 240.0) -> ClockSync:
+    """Read the broadcast clock through the video and fit video -> match time.
+
+    Videos start with a title card of a few seconds and the pause between AUTO
+    and TELEOP varies, so frame / fps is not match time. See telemetry_clean.fit_clock.
+    """
+    cap = cv2.VideoCapture(str(video_path))
+    total = cap.get(cv2.CAP_PROP_FRAME_COUNT) / fps
+    readings = []
+    t = 0.0
+    y0, y1, x0, x1 = CLOCK_CROP
+    while t < min(total, limit_sec):
+        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000.0)
+        ok, frame = cap.read()
+        if ok:
+            h, w = frame.shape[:2]
+            crop = frame[int(h * y0):int(h * y1), int(w * x0):int(w * x1)]
+            texts = reader.readtext(crop, allowlist="0123456789:", detail=0)
+            readings.append((t, parse_clock(texts)))
+        t += CLOCK_SAMPLE_SEC
+    cap.release()
+    return fit_clock(readings)
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # STEP 2 — OCR & TEAM MAPPING
 # ═══════════════════════════════════════════════════════════════════════════
@@ -567,8 +601,10 @@ def run_inference(model, frame):
     results = model.track(
         frame,
         imgsz=1088,
-        conf=0.55,      # Restore the high-precision detector threshold
-        #iou=0.45,        Optimized to 0.45 to merge overlapping boxes perfectly
+        # Low on purpose: BoT-SORT uses weak boxes (0.10-0.20) only to keep
+        # existing tracks alive behind referees and fuel. New tracks still
+        # need new_track_thresh (0.55) in botsort_frc.yaml.
+        conf=0.10,
         persist=True,
         tracker=str(PROJECT_ROOT / "config" / "botsort_frc.yaml"),
         device=device,
@@ -592,154 +628,13 @@ def calc_dist(p1, p2):
     return math.hypot(p2[0] - p1[0], p2[1] - p1[1])
 
 
-def build_corrected_telemetry(
-    raw_records: list[dict],
-    correction_events: list[dict],
-    fps: float,
-) -> dict[str, list[dict]]:
-    """
-    Post-processing telemetry correction engine.
-    
-    1. Aggregates all OCR votes and confirmed correction events per BoT-SORT track_id.
-    2. Overrides temporary live mixups by assigning the single true OCR-confirmed team 
-       identity to every frame of each track_id trajectory.
-    3. Backfills master slots to match start so no frames are lost.
-    4. Applies trajectory smoothing & velocity filtering.
-    """
-    if not raw_records:
-        return {}
-
-    # 1. Map each BoT-SORT track_id to its most frequent / latest OCR confirmed team
-    track_to_confirmed_team: dict[int, str] = {}
-    track_team_votes: dict[int, Counter] = {}
-
-    for event in correction_events:
-        tr_id = event.get("track_id")
-        team = event.get("team")
-        if tr_id is not None and team:
-            track_team_votes.setdefault(tr_id, Counter())[str(team)] += 1
-
-    for tr_id, votes in track_team_votes.items():
-        track_to_confirmed_team[tr_id] = votes.most_common(1)[0][0]
-
-    # Also collect track_id teams from raw records for unvoted tracks
-    for rec in raw_records:
-        tr_id = rec.get("track_id")
-        prov = rec.get("provisional_team")
-        if tr_id is not None and prov and tr_id not in track_to_confirmed_team:
-            track_team_votes.setdefault(tr_id, Counter())[str(prov)] += 1
-
-    for tr_id, votes in track_team_votes.items():
-        if tr_id not in track_to_confirmed_team:
-            track_to_confirmed_team[tr_id] = votes.most_common(1)[0][0]
-
-    # 2. Map master_id -> team (for frames where track_id might be missing)
-    master_to_team: dict[str, str] = {}
-    for rec in raw_records:
-        mid = rec.get("master_id")
-        tr_id = rec.get("track_id")
-        if mid and tr_id in track_to_confirmed_team and mid not in master_to_team:
-            master_to_team[mid] = track_to_confirmed_team[tr_id]
-
-    # 3. Re-assign every raw record to its true post-processed team identity
-    corrected_records = []
-    for record in raw_records:
-        item = dict(record)
-        tr_id = item.get("track_id")
-        mid = item.get("master_id")
-
-        team_assigned = None
-        if tr_id is not None and tr_id in track_to_confirmed_team:
-            team_assigned = track_to_confirmed_team[tr_id]
-        elif mid and mid in master_to_team:
-            team_assigned = master_to_team[mid]
-        elif item.get("provisional_team"):
-            team_assigned = str(item["provisional_team"])
-
-        if team_assigned:
-            item["team"] = team_assigned
-            corrected_records.append(item)
-
-    # 4. Group records by assigned team and apply trajectory smoothing
-    unfiltered_histories: dict[str, list[dict]] = {}
-    for record in corrected_records:
-        team = record["team"]
-        unfiltered_histories.setdefault(team, []).append(record)
-
-    histories: dict[str, list[dict]] = {}
-    for team_id, records in unfiltered_histories.items():
-        records.sort(key=lambda r: r["frame"])
-        histories[team_id] = smooth_and_filter_trajectory(records, fps, window_size=7, deadband_m=0.03)
-
-    return histories
-
-
-def smooth_and_filter_trajectory(
-    records: list[dict],
-    fps: float,
-    window_size: int = 7,
-    deadband_m: float = 0.03
-) -> list[dict]:
-    """
-    Applies Moving Average Trajectory Smoothing and windowed velocity calculation.
-    Accurately computes real robot speeds (1.0 - 5.5 m/s) while filtering stationary jitter.
-    """
-    if not records:
-        return []
-
-    raw_x = [r["x_m"] for r in records]
-    raw_y = [r["y_m"] for r in records]
-    n = len(records)
-    k = window_size // 2
-
-    smooth_x = []
-    smooth_y = []
-    for i in range(n):
-        start_idx = max(0, i - k)
-        end_idx = min(n, i + k + 1)
-        smooth_x.append(sum(raw_x[start_idx:end_idx]) / (end_idx - start_idx))
-        smooth_y.append(sum(raw_y[start_idx:end_idx]) / (end_idx - start_idx))
-
-    cleaned_records = []
-    cover_frames = int(COVER_DURATION_SEC * fps)
-    for i in range(n):
-        frame = records[i]["frame"]
-        # Match clock starts at 0 when field processing starts (after optional cover)
-        time_sec = round(max(0.0, (frame - cover_frames) / fps), 2)
-        
-        # Calculate instantaneous speed over a 5-frame window centered at i
-        w_start = max(0, i - 2)
-        w_end = min(n - 1, i + 2)
-        dt = (records[w_end]["frame"] - records[w_start]["frame"]) / fps
-        
-        if dt > 0 and w_end > w_start:
-            dx = smooth_x[w_end] - smooth_x[w_start]
-            dy = smooth_y[w_end] - smooth_y[w_start]
-            dist = math.hypot(dx, dy)
-            calc_speed = dist / dt
-            # FRC swerve drives typically reach 2.0 - 5.5 m/s
-            speed_mps = round(calc_speed, 2) if calc_speed <= 7.0 else 0.0
-            if dist < deadband_m:
-                speed_mps = 0.0
-        else:
-            speed_mps = 0.0
-
-        cleaned_records.append({
-            "frame": frame,
-            "time_sec": time_sec,
-            "x_m": round(smooth_x[i], 2),
-            "y_m": round(smooth_y[i], 2),
-            "speed_mps": speed_mps
-        })
-
-    return cleaned_records
-
-
-def parse_detections(model, boxes):
+def parse_detections(model, boxes, track_to_team: Optional[dict] = None):
     """
     Split raw YOLO boxes into Red and Blue detection lists.
     Each entry: {'coords', 'conf', 'center', 'track_id', 'class_name'}
-    Filters out tiny noise boxes. Caps each alliance to top-3 by confidence.
+    Filters out tiny noise boxes. Caps each alliance to 3 boxes: OCR-named
+    tracks first, then by confidence (a confident false box, such as a red
+    field element, must not push out a robot whose bumper was read).
     """
     current_red, current_blue = [], []
 
@@ -773,8 +668,10 @@ def parse_detections(model, boxes):
             current_blue.append(data)
 
     # Keep only top-3 by confidence per alliance
-    current_red = sorted(current_red, key=lambda x: x["conf"], reverse=True)[:3]
-    current_blue = sorted(current_blue, key=lambda x: x["conf"], reverse=True)[:3]
+    named = track_to_team or {}
+    rank = lambda b: (b["track_id"] in named, b["conf"])
+    current_red = sorted(current_red, key=rank, reverse=True)[:3]
+    current_blue = sorted(current_blue, key=rank, reverse=True)[:3]
 
     return current_red, current_blue
 
@@ -856,9 +753,11 @@ def greedy_assign_and_draw(
         master_tracks[mid]["lost_frames"] = 0
         master_tracks[mid]["last_botsort_id"] = current_track_id
 
+        roster = ALLIANCE_ROSTER.get(team)
+        own = lambda t: t is not None and (not roster or t in roster)
         botsort_id = bot.get("track_id")
         if botsort_id is not None:
-            if botsort_id in track_to_team:
+            if botsort_id in track_to_team and own(track_to_team[botsort_id]):
                 val = track_to_team[botsort_id]
                 for other_mid in master_ids:
                     if other_mid != mid and master_to_team.get(other_mid) == val:
@@ -873,6 +772,8 @@ def greedy_assign_and_draw(
                 track_to_team[botsort_id] = val
 
         current_team = track_to_team.get(current_track_id)
+        if not own(current_team):
+            current_team = None
         if current_team is not None:
             team_label = f"TEAM {current_team}"
         elif mid in master_to_team:
@@ -900,6 +801,8 @@ def greedy_assign_and_draw(
                     "provisional_team": current_team or master_to_team.get(mid),
                     "x_m": field_x,
                     "y_m": field_y,
+                    "width_m": homography.box_width_to_field(bot["coords"]),
+                    "conf": round(bot["conf"], 3),
                 })
 
         label = f"{team_label} ({bot['conf']:.2f})"
@@ -1070,6 +973,7 @@ def main(argv: Optional[List[str]] = None):
         reporter.event(f"OCR roster: RED {EXPECTED_RED} | BLUE {EXPECTED_BLUE}")
 
     EXPECTED_ALL = EXPECTED_RED + EXPECTED_BLUE
+    ALLIANCE_ROSTER.update({"red": set(EXPECTED_RED), "blue": set(EXPECTED_BLUE)})
     reporter.event(f"Teams: RED {EXPECTED_RED} | BLUE {EXPECTED_BLUE} (source={roster_source})")
 
     # ── 4. Open video & configure output writer ────────────────────────
@@ -1113,8 +1017,18 @@ def main(argv: Optional[List[str]] = None):
     # Starts empty so OCR & tracking dynamically lock true team numbers during match
     master_to_team: dict[str, str] = {}
 
+    reporter.phase("Match clock")
+    clock = read_match_clock(source_video, ocr_reader, fps)
+    if clock.source == "scoreboard":
+        match_end_frame = int((clock.video_time(MATCH_LEN) + 0.5) * fps)
+        reporter.event(
+            f"AUTO starts at video {clock.video_time(0):.2f}s, TELEOP at {clock.video_time(23):.2f}s, "
+            f"the match ends at {clock.video_time(MATCH_LEN):.2f}s (votes {clock.votes_auto}/{clock.votes_tele})"
+        )
+    else:
+        match_end_frame = int(MATCH_END_SEC * fps)
+        reporter.warning("Scoreboard clock unreadable: times are video seconds")
     cover_end_frame = int(COVER_DURATION_SEC * fps)
-    match_end_frame = int(MATCH_END_SEC * fps)
 
     process_total = min(total_frames, match_end_frame) - cover_end_frame
     reporter.event(
@@ -1172,7 +1086,7 @@ def main(argv: Optional[List[str]] = None):
         boxes = results[0].boxes
 
         # Parse into red / blue
-        current_red, current_blue = parse_detections(model, boxes)
+        current_red, current_blue = parse_detections(model, boxes, track_to_team)
 
         # Track stability is used to schedule OCR only on useful, settled crops.
         visible_track_ids = {
@@ -1302,12 +1216,11 @@ def main(argv: Optional[List[str]] = None):
     reporter.progress(min(frame_idx - cover_end_frame, process_total), process_total)
     reporter.finish()
 
-    # Save structured telemetry JSON
-    telemetry_records = build_corrected_telemetry(
-        raw_telemetry_records, correction_events, fps
-    )
+    # Raw records first (re-clean later without inference:
+    #   python src/telemetry_clean.py <raw_tracks file>), then clean telemetry.
     processed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    telemetry_output = {
+    field = load_field(FIELD_ID)
+    meta = {
         "match_key": MATCH_KEY,
         "event_key": EVENT_KEY,
         "fps": fps,
@@ -1315,12 +1228,27 @@ def main(argv: Optional[List[str]] = None):
         "red_teams": EXPECTED_RED,
         "blue_teams": EXPECTED_BLUE,
         "processed_at": processed_at,
-        "field_dimensions_m": {"length": 16.54, "width": 8.21},
-        "teams": telemetry_records,
+        "field_id": field.id,
+        "clock": clock.to_json(),
         "correction_events": correction_events,
     }
+    raw_path = Path(TELEMETRY_PATH).with_name(f"raw_tracks_{MATCH_KEY}.json")
+    with open(raw_path, "w") as f:
+        json.dump({**meta, "records": raw_telemetry_records}, f)
+    teams, quality, cleaning = clean_records(
+        raw_telemetry_records, correction_events, fps, clock, field,
+        rosters={"red": EXPECTED_RED, "blue": EXPECTED_BLUE},
+    )
+    telemetry_output = build_telemetry(meta, teams, quality, cleaning, clock, field)
     with open(TELEMETRY_PATH, "w") as f:
-        json.dump(telemetry_output, f, indent=2)
+        json.dump(telemetry_output, f, indent=1)
+    for team_id, q in quality.items():
+        reporter.event(
+            f"Team {team_id}: coverage {q['coverage_pct']}% | OCR {q['id_ocr_pct']}% | "
+            f"segments {q['segments']} | jumps dropped {q['dropped_jumps']}"
+        )
+    for g in cleaning["ghost_tracks"]:
+        reporter.event(f"Dropped ghost track {g['track']}: {g['reason']}")
 
     reporter.phase("Complete — core artifacts")
     reporter.event(f"Frames processed: {max(frame_idx - cover_end_frame, 0):,}")

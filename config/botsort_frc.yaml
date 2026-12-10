@@ -12,16 +12,19 @@ tracker_type: botsort
 # ── DETECTION THRESHOLDS ──────────────────────────────────
 # Default: track_high_thresh=0.25  track_low_thresh=0.1  new_track_thresh=0.25
 #
-# FRC context:
-#   - We run YOLO at conf=0.15 to catch occluded/distant robots.
-#   - Lowering track_high_thresh allows moderate-confidence detections
-#     to participate in first-stage matching rather than only second-stage.
-#   - new_track_thresh should be ≥ track_high_thresh to prevent noise blobs
-#     from spawning spurious new tracks (especially yellow game pieces).
+# master_pipeline.run_inference calls YOLO with conf=0.10, so every box down
+# to 0.10 reaches the tracker:
+#   - 0.20 and up match tracks in the first stage;
+#   - 0.10 to 0.20 can only keep an existing track alive (second stage), e.g.
+#     a robot half behind a referee or in a pile of FUEL;
+#   - a NEW track needs 0.55, the old detector threshold, so weak boxes on
+#     field elements and FUEL piles do not start robots.
+# (Before 2026-12-10 the detector itself cut at 0.55, so the second stage
+# never got a box.)
 
-track_high_thresh: 0.20   # Lowered from 0.25 — keeps weak-but-valid robot detections in first-stage match
-track_low_thresh:  0.10   # Keep default — needed to recover robots temporarily behind game pieces
-new_track_thresh:  0.25   # Keep default — prevents field structures from spawning new tracks
+track_high_thresh: 0.20
+track_low_thresh:  0.10
+new_track_thresh:  0.55
 
 # ── OCCLUSION BUFFER ─────────────────────────────────────
 # Default: track_buffer=30  (≈1 second at 30 FPS)
@@ -30,10 +33,10 @@ new_track_thresh:  0.25   # Keep default — prevents field structures from spaw
 #   - Robots frequently pass behind the goal tower, field elements, and
 #     each other during endgame climbs. 30 frames (1 second) is the right
 #     amount to bridge these occlusions without accumulating stale ghosts.
-#   - Our custom Greedy Stitcher adds another 30-frame coasting layer on top,
-#     so the total "memory" window per robot is 2 seconds.
+#   - The Greedy Stitcher adds another 30-frame coasting layer on top
+#     (at 60 fps the two together are about 1 second).
 
-track_buffer: 30          # Keep default — doubles with our 30-frame Greedy coast layer
+track_buffer: 30          # frames, not seconds: 0.5 s at 60 fps
 
 # ── ASSOCIATION THRESHOLD ────────────────────────────────
 # Default: match_thresh=0.8
@@ -70,19 +73,11 @@ fuse_score: True          # Keep default — critical for stability at low YOLO 
 gmc_method: none          # Changed from sparseOptFlow — static camera; GMC adds overhead only
 
 # ── ReID (RE-IDENTIFICATION) ─────────────────────────────
-# Default: proximity_thresh=0.5  appearance_thresh=0.8  with_reid=False
-#
-# FRC context:
-#   - ReID is disabled (with_reid=False). Our custom Greedy Stitcher with
-#     last_botsort_id memory and the -1000 distance discount already
-#     handles the identity-through-crossing problem.
-#   - Enabling ReID would require a separate model download and doubles
-#     inference time; the Greedy layer makes it redundant here.
-#
-# Optional upgrade: set with_reid=True and model=auto if you see persistent
-# ID swaps after endgame climbs and can accept the compute cost.
+# ReID is ON: appearance features from the YOLO backbone (model: auto, no
+# extra download) help keep identities through crossings. The Greedy Stitcher
+# and OCR names in master_pipeline sit on top of it.
 
 proximity_thresh:   0.3   # Lowered from 0.5 — FRC robots are large and overlap less than pedestrians
 appearance_thresh:  0.6   # Lowered from 0.8 — robots may be partially occluded or bumper-facing only
-with_reid:         True   # ENABLED — fuses visual appearance features into track association
-model:             auto   # Uses built-in feature extractor from the YOLO backbone (no separate download needed)
+with_reid:         True
+model:             auto

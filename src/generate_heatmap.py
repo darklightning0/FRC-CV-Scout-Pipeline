@@ -22,8 +22,8 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # Meter-accurate: field fills the frame (do not use Maneuver chrome art here).
 FIELD_IMAGE_PATH = PROJECT_ROOT / "src" / "2026_Field_Crop_No-Fuel_White.png"
 
-FIELD_LENGTH_M = 16.54
-FIELD_WIDTH_M = 8.21
+FIELD_LENGTH_M = 16.541  # 2026 field, config/fields/2026-welded.json
+FIELD_WIDTH_M = 8.069
 
 OUT_W = 1600
 OUT_H = 800

@@ -1,16 +1,12 @@
 """
-homography.py — Interactive 6-Point Field Homography & Coordinate Mapping Engine
+homography.py — interactive 10-point field homography and pixel -> field mapping
 =================================================================================
-Allows a scout to click 6 key landmarks on Frame 1 of an FRC match broadcast video:
-  1. Top-Left Corner          (0.0,  8.21)
-  2. Bottom-Left Corner       (0.0,  0.00)
-  3. Top-Right Corner         (16.54, 8.21)
-  4. Bottom-Right Corner      (16.54, 0.00)
-  5. Upper Center White Line  (8.27,  8.21)
-  6. Bottom Center White Line (8.27,  0.00)
-
-Saves the homography matrix to config/homography_<event_key>.json for reuse across
-all match videos from that regional event.
+A scout clicks 10 landmarks on one broadcast frame (the guardrail corners,
+the centre line ends and the two hub lines' ends; the prompts in POINT_NAMES
+give the order). The matrix maps pixels to 2026 field metres (blue wall at
+X = 0, near guardrail at Y = 0) and is saved to config/homography_<event>.json
+for every match of that event. Older files saved for 16.54 x 8.21 are
+rescaled on load.
 """
 
 import json
@@ -23,11 +19,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_DIR = PROJECT_ROOT / "config"
 CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 
-# Standard FRC Field Dimensions (in Meters)
-FIELD_LENGTH_M = 16.54  # Long side (X)
-FIELD_WIDTH_M = 8.21    # Short side (Y)
-BLUE_LINE_X = 4.63
-RED_LINE_X = 11.91
+# 2026 FRC field (inside the guardrails, metres), the same file robot_gym uses.
+# Calibrations saved with the old 16.54 x 8.21 size are rescaled on load.
+FIELD_LENGTH_M = 16.541  # Long side (X), blue wall at X = 0
+FIELD_WIDTH_M = 8.069    # Short side (Y)
+BLUE_LINE_X = 4.6256     # hub centre lines (the clicked tape lines)
+RED_LINE_X = FIELD_LENGTH_M - BLUE_LINE_X
+RANSAC_THRESH_M = 0.15   # reprojection error allowed per clicked point (metres)
 
 # Target 10 points in real-world 2D field meters
 POINT_NAMES = [
@@ -106,6 +104,14 @@ class HomographyEngine:
                 with open(self.config_path, "r") as f:
                     data = json.load(f)
                 self.matrix = np.array(data["matrix"], dtype=np.float64)
+                # A matrix calibrated for another field size maps the same
+                # clicked guardrails to other numbers: rescale to ours.
+                old_l = float(data.get("field_length_m", self.field_length))
+                old_w = float(data.get("field_width_m", self.field_width))
+                if abs(old_l - self.field_length) > 1e-4 or abs(old_w - self.field_width) > 1e-4:
+                    scale = np.diag([self.field_length / old_l, self.field_width / old_w, 1.0])
+                    self.matrix = scale @ self.matrix
+                    print(f"[HOMOGRAPHY] Rescaled {old_l} x {old_w} calibration to {self.field_length} x {self.field_width}")
                 print(f"[HOMOGRAPHY] Loaded saved matrix for event '{self.event_key}' from {self.config_path.name}")
                 return True
             except Exception as e:
@@ -115,7 +121,7 @@ class HomographyEngine:
 
     def calibrate_interactive(self, frame: np.ndarray) -> Optional[np.ndarray]:
         """
-        Launches an interactive OpenCV window where the user clicks 6 key points on the frame:
+        Launches an interactive OpenCV window where the user clicks the 10 points in POINT_NAMES, starting with:
         1. Top-Left Corner
         2. Bottom-Left Corner
         3. Top-Right Corner
@@ -195,9 +201,13 @@ class HomographyEngine:
 
         # Compute Homography Matrix using RANSAC
         src_pts = np.array(image_points, dtype=np.float32)
-        H, mask = cv2.findHomography(src_pts, self.real_points, cv2.RANSAC, 5.0)
+        H, mask = cv2.findHomography(src_pts, self.real_points, cv2.RANSAC, RANSAC_THRESH_M)
 
         if H is not None:
+            proj = cv2.perspectiveTransform(src_pts.reshape(-1, 1, 2), H).reshape(-1, 2)
+            err = np.hypot(*(proj - self.real_points).T)
+            print(f"[HOMOGRAPHY] Reprojection error: mean {err.mean():.3f} m, worst {err.max():.3f} m "
+                  f"(point {int(err.argmax()) + 1}); inliers {int(mask.sum())}/{len(mask)}")
             self.matrix = H
             self.save()
             print(f"[HOMOGRAPHY] Successfully calibrated matrix for event '{self.event_key}'!")
@@ -206,12 +216,14 @@ class HomographyEngine:
             print("[HOMOGRAPHY] ❌ Failed to calculate Homography matrix from points.")
             return None
 
-    def pixel_to_field(self, px: float, py: float) -> Tuple[float, float]:
+    def pixel_to_field(self, px: float, py: float, clamp: bool = False) -> Tuple[float, float]:
         """
         Converts pixel coordinates (px, py) on the video frame into
         real-world field coordinates (X_meters, Y_meters) on the carpet.
-        
-        Clamps results to valid field boundaries [0, field_length] and [0, field_width].
+
+        Not clamped by default: a point outside the field is evidence of a
+        false box and the cleaner drops it. Clamping turned such points into
+        believable wall positions.
         """
         if self.matrix is None:
             raise ValueError("Homography engine is not calibrated! Run calibrate_interactive() or load a config first.")
@@ -225,11 +237,10 @@ class HomographyEngine:
         x_m = target[0] / target[2]
         y_m = target[1] / target[2]
 
-        # Clamp to valid field boundaries
-        x_m_clamped = float(np.clip(x_m, 0.0, self.field_length))
-        y_m_clamped = float(np.clip(y_m, 0.0, self.field_width))
-
-        return round(x_m_clamped, 2), round(y_m_clamped, 2)
+        if clamp:
+            x_m = float(np.clip(x_m, 0.0, self.field_length))
+            y_m = float(np.clip(y_m, 0.0, self.field_width))
+        return round(float(x_m), 3), round(float(y_m), 3)
 
     def box_center_to_field(self, box_xyxy: List[float]) -> Tuple[float, float]:
         """
@@ -241,6 +252,14 @@ class HomographyEngine:
         target_y = y1 + 0.7 * (y2 - y1)  # 30% from bottom of bounding box
         return self.pixel_to_field(center_x, target_y)
 
+    def box_width_to_field(self, box_xyxy: List[float]) -> float:
+        """Width of the box at its ground point, in metres (robots are ~0.7-1.0 m)."""
+        x1, y1, x2, y2 = box_xyxy
+        gy = y1 + 0.7 * (y2 - y1)
+        ax, ay = self.pixel_to_field(x1, gy)
+        bx, by = self.pixel_to_field(x2, gy)
+        return round(float(np.hypot(bx - ax, by - ay)), 3)
+
     def bottom_center_to_field(self, box_xyxy: List[float]) -> Tuple[float, float]:
         """Alias for backward compatibility using 30% box point."""
         return self.box_center_to_field(box_xyxy)
@@ -248,7 +267,7 @@ class HomographyEngine:
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="Test 6-Point Homography Engine")
+    parser = argparse.ArgumentParser(description="Calibrate or check the 10-point homography")
     parser.add_argument("--video", type=str, default=str(PROJECT_ROOT / "outputs" / "temp_1080p_match.mp4"), help="Path to match video")
     parser.add_argument("--event", type=str, default="2026tuis2", help="Event key")
     parser.add_argument("--seek-sec", type=float, default=5.0, help="Seconds into video to sample calibration frame (skips thumbnail intro)")
