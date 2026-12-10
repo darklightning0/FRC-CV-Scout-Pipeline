@@ -142,6 +142,17 @@ New Match Strategy UI: enable **CV trails** on Field Strategy; stacked 3-color h
   python scripts/telemetry_report.py outputs/<key>/telemetry_<key>.json --plot /tmp/tracks.png
   ```
   It reports coverage, duplicates, jumps, speeds, OCR share and segments per team.
+- **The camera check (since P1).**
+  - Each calibration keeps a reference frame, `config/homography_<event>_ref.jpg`, and every video is compared with it:
+    - `Camera matches`: nothing to do;
+    - `Camera moved … corrected`: automatic;
+    - `THIS VIDEO'S CAMERA DOES NOT MATCH`: re-run with `--event-key <new name>` and click the 10 points for this camera.
+  - The `youtube` reference is the Yeditepe camera, which Bosphorus matches. Haliç and other venues need their own calibration.
+- **Position check:**
+  ```bash
+  python scripts/ground_check.py outputs/<key>/telemetry_<key>.json
+  ```
+  It reports the share of samples past a guardrail or inside the hub or a trench leg, which should stay well under 1 %.
 - **Tests:** `python -m pytest tests`.
 - **Further reading:** the format is in `docs/TELEMETRY_FORMAT.md`, and why it changed is in `docs/REVIEW-2026-12-10.md`.
 

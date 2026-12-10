@@ -17,9 +17,15 @@ When `time_base` is `"video"`, the clock could not be read and times are video s
 ```text
 match_key, event_key, fps, roster_source, red_teams, blue_teams, processed_at,
 field_id, clock {source, auto_offset_sec, teleop_offset_sec, votes},
+camera_check {verdict same|moved|different|reference_saved, inliers, shift_px},
+homography (3x3, pixels -> field, the camera correction included), ground_mode,
 correction_events [{frame, track_id, team}],      # OCR confirmations
-records [{frame, master_id, track_id, provisional_team, x_m, y_m, width_m, conf}]
+records [{frame, master_id, track_id, provisional_team, x_m, y_m, width_m, conf, box}]
 ```
+
+`box` is [x1, y1, x2, y2] in pixels of the cropped frame. With `homography`, it lets `telemetry_clean.py --ground ground|body70` recompute the positions:
+- `ground` (the default since P1): the bottom edge of the box plus half a robot (0.45 m), away from the camera;
+- `body70`: the old point, 70 % down the box.
 
 - One record per box per video frame.
 - Positions are not clamped to the field.
@@ -31,6 +37,7 @@ records [{frame, master_id, track_id, provisional_team, x_m, y_m, width_m, conf}
 ```text
 ... the meta above, plus
 field_dimensions_m {length, width}, time_base "match" | "video",
+ground_mode, camera_check,
 teams { "<team>": [ {frame, time_sec, video_sec, x_m, y_m, speed_mps,
                      vx_mps, vy_mps, course_deg, seg, id} ] },
 quality { "<team>": {samples, coverage_pct, segments, id_ocr_pct,

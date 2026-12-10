@@ -197,3 +197,19 @@ def test_a_name_from_the_other_alliance_is_refused():
                                      rosters={"red": ["8151", "9427", "9519"], "blue": ["8169"]})
     assert all(r["x_m"] < 8 for r in teams["8169"])
     assert rep["cross_alliance_names_dropped"] == 120
+
+
+def test_ground_point_is_nearer_the_camera_than_the_body_point():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from homography import box_point
+    # a toy camera: image rows map to field y (row 1000 -> y 0, row 200 -> y 8),
+    # columns to x; boxes are taller than their footprint, as robots are.
+    import numpy as np
+    M = np.array([[0.01, 0, 0], [0, -0.01, 10.0], [0, 0, 1.0]])
+    box = [500, 700, 600, 800]                 # bottom row 800 -> y = 2.0
+    gx, gy = box_point(M, box, "ground", 0.45)
+    bx, by = box_point(M, box, "body70")
+    assert gy == pytest.approx(2.45)            # bumper edge + half a robot, away from the camera
+    assert by == pytest.approx(2.3) and gx == pytest.approx(5.5)
+    recs = tc.reproject([{"x_m": 0, "y_m": 0, "box": box}, {"x_m": 1, "y_m": 1}], M, "body70")
+    assert recs[0]["y_m"] == pytest.approx(2.3) and recs[1]["x_m"] == 1

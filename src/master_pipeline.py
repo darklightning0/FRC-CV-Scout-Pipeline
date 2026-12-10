@@ -27,6 +27,8 @@ if sys_src not in sys.path:
     sys.path.insert(0, sys_src)
 
 from homography import HomographyEngine
+import camera_align
+from stitcher import FieldStitcher
 from telemetry_clean import (
     MATCH_LEN, ClockSync, build_telemetry, clean_records, fit_clock, load_field, parse_clock,
 )
@@ -65,6 +67,7 @@ CLOCK_SAMPLE_SEC     = 0.5     # Read the broadcast clock twice a second
 # The FIRST 2026 broadcast overlay: the match clock sits top centre.
 CLOCK_CROP           = (0.055, 0.125, 0.465, 0.535)   # y0, y1, x0, x1 as fractions
 FIELD_ID             = '2026-welded'
+GROUND_MODE          = 'ground'  # 'ground': box bottom + half a robot; 'body70': the old point
 # Set in main(): alliance -> expected team numbers. Track ids ignore the class,
 # so a name is only used on a box of its own alliance.
 ALLIANCE_ROSTER: dict[str, set] = {}
@@ -687,51 +690,31 @@ def greedy_assign_and_draw(
     telemetry_records: Optional[list[dict]] = None,
     frame_idx: int = 0,
     fps: float = 30.0,
+    stitcher: Optional[FieldStitcher] = None,
 ):
     master_ids = [f"{team}_1", f"{team}_2", f"{team}_3"]
 
-    # ── 1. GLOBAL GREEDY ASSIGNMENT ───────────────────────────────────
-    pairs: list[tuple[float, int, str]] = []
-    for bot_idx, bot in enumerate(current_bots):
-        for mid in master_ids:
-            # Check if this master track recently held this exact BoT-SORT ID
-            is_botsort_match = (bot.get("track_id") is not None and 
-                                master_tracks[mid].get("last_botsort_id") == bot.get("track_id"))
-            is_team_match = (
-                bot.get("track_id") in track_to_team
-                and master_to_team.get(mid) == track_to_team[bot["track_id"]]
-            )
-            
-            if master_tracks[mid]["coords"] is None:
-                # Priority bonus for reclaiming a lost track with the same ID
-                bonus = -1000 if is_botsort_match else 0
-                pairs.append((0.0 + bonus, bot_idx, mid))
-            else:
-                last_center = get_center(master_tracks[mid]["coords"])
-                dist = calc_dist(bot["center"], last_center)
-                
-                # THE FIX: If BoT-SORT visually tracked this robot through a crossing, 
-                # apply a massive discount so it beats any spatial proximity errors.
-                if is_botsort_match:
-                    dist -= 1000 
-                if is_team_match:
-                    # A confirmed OCR identity is stronger than proximity.
-                    dist -= 2000
-                
-                if dist < PROXIMITY_THRESH or dist < 0:
-                    pairs.append((dist, bot_idx, mid))
+    # ── 1. ASSIGNMENT IN FIELD METRES (stitcher.py) ──────────────────
+    # Kalman prediction per slot, a gate in metres, one optimal assignment;
+    # the same BoT-SORT id and the slot's OCR team keep their priority.
+    roster = ALLIANCE_ROSTER.get(team)
+    own = lambda t: t is not None and (not roster or t in roster)
+    calibrated = homography is not None and homography.is_calibrated()
+    dets = []
+    for bot in current_bots:
+        if calibrated:
+            bot["field"] = homography.box_to_field(bot["coords"], GROUND_MODE)
+            xy = bot["field"]
+        else:  # no calibration: pixels / 100 keep the gates roughly sensible
+            xy = (bot["center"][0] / 100.0, bot["center"][1] / 100.0)
+        tid = bot.get("track_id")
+        tteam = track_to_team.get(tid)
+        dets.append({"xy": xy, "track_id": tid, "team": tteam if own(tteam) else None})
+    assignment = stitcher.step(team, frame_idx / fps, dets, master_to_team)
 
-    pairs.sort(key=lambda x: x[0])
-
-    assigned_bots: set[int] = set()
     assigned_masters: set[str] = set()
-
-    for _dist, bot_idx, mid in pairs:
-        if bot_idx in assigned_bots or mid in assigned_masters:
-            continue
-
+    for bot_idx, mid in assignment:
         bot = current_bots[bot_idx]
-        assigned_bots.add(bot_idx)
         assigned_masters.add(mid)
 
         previous_track_id = master_tracks[mid].get("last_botsort_id")
@@ -753,8 +736,6 @@ def greedy_assign_and_draw(
         master_tracks[mid]["lost_frames"] = 0
         master_tracks[mid]["last_botsort_id"] = current_track_id
 
-        roster = ALLIANCE_ROSTER.get(team)
-        own = lambda t: t is not None and (not roster or t in roster)
         botsort_id = bot.get("track_id")
         if botsort_id is not None:
             if botsort_id in track_to_team and own(track_to_team[botsort_id]):
@@ -787,8 +768,8 @@ def greedy_assign_and_draw(
 
         # Transform direct bounding box center to 2D field coordinates
         field_coords = None
-        if homography and homography.is_calibrated():
-            field_x, field_y = homography.box_center_to_field(bot["coords"])
+        if calibrated:
+            field_x, field_y = bot["field"]
             field_coords = (field_x, field_y)
             
             # Keep raw identity evidence. Team histories are rebuilt after OCR
@@ -803,6 +784,7 @@ def greedy_assign_and_draw(
                     "y_m": field_y,
                     "width_m": homography.box_width_to_field(bot["coords"]),
                     "conf": round(bot["conf"], 3),
+                    "box": [round(v, 1) for v in bot["coords"]],
                 })
 
         label = f"{team_label} ({bot['conf']:.2f})"
@@ -1050,11 +1032,44 @@ def main(argv: Optional[List[str]] = None):
         ret_first, first_frame = cap.read()
         if ret_first:
             cropped_first = first_frame[0:cropped_height, 0:width]
-            homography.calibrate_interactive(cropped_first)
+            if homography.calibrate_interactive(cropped_first) is not None:
+                homography.save_reference(first_frame)
             # Reset capture position back to 0
             cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
         else:
             reporter.warning("Could not read frame for homography calibration.")
+
+    # ── Camera check: is this video's view the calibration's? ──────────
+    camera_check = {"verdict": "unchecked"}
+    if homography.is_calibrated():
+        sample_times = [clock.video_time(m) for m in (30.0, 80.0, 130.0)]
+        samples = []
+        for vt in sample_times:
+            cap.set(cv2.CAP_PROP_POS_MSEC, vt * 1000.0)
+            ok, f = cap.read()
+            if ok:
+                samples.append(f)
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        ref = homography.load_reference()
+        if ref is None and samples:
+            homography.save_reference(samples[0])
+            camera_check = {"verdict": "reference_saved"}
+            reporter.event(f"No reference image for '{EVENT_KEY}': saved this video's view as the reference")
+        elif samples:
+            al = camera_align.best_of(ref, samples)
+            camera_check = al.to_json()
+            if al.verdict == "same":
+                reporter.event(f"Camera matches the calibration ({al.shift_px:.1f}px, {al.inliers} inliers)")
+            elif al.verdict == "moved":
+                homography.set_alignment(al.A)
+                reporter.event(f"Camera moved {al.shift_px:.1f}px since calibration: corrected ({al.inliers} inliers)")
+            else:
+                reporter.warning(
+                    f"THIS VIDEO'S CAMERA DOES NOT MATCH the '{EVENT_KEY}' calibration "
+                    f"({al.inliers} inliers, {al.shift_px:.0f}px). Positions will be wrong: "
+                    f"re-run with --event-key <a new name> to calibrate this camera."
+                )
+    stitcher = FieldStitcher()
 
     raw_telemetry_records: list[dict] = []
     correction_events: list[dict] = []
@@ -1186,12 +1201,12 @@ def main(argv: Optional[List[str]] = None):
         greedy_assign_and_draw(
             cropped_frame, "red", current_red, master_tracks, track_to_team,
             master_to_team, homography=homography, telemetry_records=raw_telemetry_records,
-            frame_idx=frame_idx, fps=fps
+            frame_idx=frame_idx, fps=fps, stitcher=stitcher,
         )
         greedy_assign_and_draw(
             cropped_frame, "blue", current_blue, master_tracks, track_to_team,
             master_to_team, homography=homography, telemetry_records=raw_telemetry_records,
-            frame_idx=frame_idx, fps=fps
+            frame_idx=frame_idx, fps=fps, stitcher=stitcher,
         )
 
         # ── DEDUCTION (PIGEONHOLE PRINCIPLE) ───────────────────────────
@@ -1230,6 +1245,9 @@ def main(argv: Optional[List[str]] = None):
         "processed_at": processed_at,
         "field_id": field.id,
         "clock": clock.to_json(),
+        "camera_check": camera_check,
+        "homography": homography.effective.tolist() if homography.is_calibrated() else None,
+        "ground_mode": GROUND_MODE,
         "correction_events": correction_events,
     }
     raw_path = Path(TELEMETRY_PATH).with_name(f"raw_tracks_{MATCH_KEY}.json")

@@ -26,6 +26,7 @@ FIELD_WIDTH_M = 8.069    # Short side (Y)
 BLUE_LINE_X = 4.6256     # hub centre lines (the clicked tape lines)
 RED_LINE_X = FIELD_LENGTH_M - BLUE_LINE_X
 RANSAC_THRESH_M = 0.15   # reprojection error allowed per clicked point (metres)
+ROBOT_HALF_DEPTH_M = 0.45  # bumper edge to robot centre (robots are ~0.9 m with bumpers)
 
 # Target 10 points in real-world 2D field meters
 POINT_NAMES = [
@@ -216,6 +217,32 @@ class HomographyEngine:
             print("[HOMOGRAPHY] ❌ Failed to calculate Homography matrix from points.")
             return None
 
+    # ── Per-video camera check ──────────────────────────────────────────
+    @property
+    def ref_path(self) -> Path:
+        return CONFIG_DIR / f"homography_{self.event_key}_ref.jpg"
+
+    def save_reference(self, frame: np.ndarray):
+        """Keep the full broadcast frame the calibration belongs to."""
+        cv2.imwrite(str(self.ref_path), frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+
+    def load_reference(self) -> Optional[np.ndarray]:
+        if not self.ref_path.exists():
+            return None
+        return cv2.imread(str(self.ref_path))
+
+    def set_alignment(self, A: Optional[np.ndarray]):
+        """A: this video's pixels -> the reference frame's pixels (camera_align)."""
+        self.align = None if A is None else np.asarray(A, dtype=np.float64)
+
+    @property
+    def effective(self) -> np.ndarray:
+        """The matrix to use for this video: the calibration, corrected if the camera moved."""
+        if self.matrix is None:
+            raise ValueError("Homography engine is not calibrated! Run calibrate_interactive() or load a config first.")
+        return self.matrix if getattr(self, "align", None) is None else self.matrix @ self.align
+
+    # ── Pixel -> field ──────────────────────────────────────────────────
     def pixel_to_field(self, px: float, py: float, clamp: bool = False) -> Tuple[float, float]:
         """
         Converts pixel coordinates (px, py) on the video frame into
@@ -225,44 +252,70 @@ class HomographyEngine:
         false box and the cleaner drops it. Clamping turned such points into
         believable wall positions.
         """
-        if self.matrix is None:
-            raise ValueError("Homography engine is not calibrated! Run calibrate_interactive() or load a config first.")
-
-        pt = np.array([px, py, 1.0], dtype=np.float64)
-        target = self.matrix @ pt
-
-        if abs(target[2]) < 1e-6:
-            return 0.0, 0.0
-
-        x_m = target[0] / target[2]
-        y_m = target[1] / target[2]
-
+        x_m, y_m = px_to_field(self.effective, px, py)
         if clamp:
             x_m = float(np.clip(x_m, 0.0, self.field_length))
             y_m = float(np.clip(y_m, 0.0, self.field_width))
         return round(float(x_m), 3), round(float(y_m), 3)
 
     def box_center_to_field(self, box_xyxy: List[float]) -> Tuple[float, float]:
-        """
-        Extracts point at 30% height from bottom (70% down from top y1) of bounding box [x1, y1, x2, y2]
-        and projects it onto the 2D field plane.
-        """
-        x1, y1, x2, y2 = box_xyxy
-        center_x = (x1 + x2) / 2.0
-        target_y = y1 + 0.7 * (y2 - y1)  # 30% from bottom of bounding box
-        return self.pixel_to_field(center_x, target_y)
+        """The old point: 70 % down the box (on the robot's body)."""
+        return _r(box_point(self.effective, box_xyxy, "body70"))
+
+    def box_ground_to_field(self, box_xyxy: List[float], depth_m: float = ROBOT_HALF_DEPTH_M) -> Tuple[float, float]:
+        """Robot centre on the carpet from its box (see box_point, mode "ground")."""
+        return _r(box_point(self.effective, box_xyxy, "ground", depth_m))
+
+    def box_to_field(self, box_xyxy: List[float], mode: str = "ground") -> Tuple[float, float]:
+        """mode "ground" (bottom edge + half a robot) or "body70" (the old point)."""
+        return _r(box_point(self.effective, box_xyxy, mode))
 
     def box_width_to_field(self, box_xyxy: List[float]) -> float:
         """Width of the box at its ground point, in metres (robots are ~0.7-1.0 m)."""
         x1, y1, x2, y2 = box_xyxy
-        gy = y1 + 0.7 * (y2 - y1)
-        ax, ay = self.pixel_to_field(x1, gy)
-        bx, by = self.pixel_to_field(x2, gy)
+        ax, ay = px_to_field(self.effective, x1, y2)
+        bx, by = px_to_field(self.effective, x2, y2)
         return round(float(np.hypot(bx - ax, by - ay)), 3)
 
     def bottom_center_to_field(self, box_xyxy: List[float]) -> Tuple[float, float]:
         """Alias for backward compatibility using 30% box point."""
         return self.box_center_to_field(box_xyxy)
+
+
+# ── Pure helpers (also used offline by telemetry_clean) ──────────────────
+def _r(p):
+    return round(float(p[0]), 3), round(float(p[1]), 3)
+
+
+def px_to_field(M: np.ndarray, px: float, py: float) -> Tuple[float, float]:
+    t = np.asarray(M, dtype=np.float64) @ np.array([px, py, 1.0])
+    if abs(t[2]) < 1e-9:
+        return float("nan"), float("nan")
+    return float(t[0] / t[2]), float(t[1] / t[2])
+
+
+def box_point(M: np.ndarray, box_xyxy, mode: str = "ground",
+              depth_m: float = ROBOT_HALF_DEPTH_M) -> Tuple[float, float]:
+    """Field position of a robot box.
+
+    "ground": the bottom edge of the box is where the robot's near bumper
+    meets the carpet. Project that point, then step half a robot length away
+    from the camera; the direction comes from the homography itself (a pixel
+    just above the bottom maps further from the camera), so no camera model
+    is needed and the near and far side are treated alike.
+    "body70": the old point 70 % down the box. It sits on the robot's body,
+    above the floor, so it lands too far from the camera.
+    """
+    x1, y1, x2, y2 = box_xyxy
+    cx = (x1 + x2) / 2.0
+    if mode == "body70":
+        return px_to_field(M, cx, y1 + 0.7 * (y2 - y1))
+    gx, gy = px_to_field(M, cx, y2)
+    ux, uy = px_to_field(M, cx, y2 - 8.0)
+    d = float(np.hypot(ux - gx, uy - gy))
+    if not d > 1e-6:
+        return gx, gy
+    return gx + (ux - gx) / d * depth_m, gy + (uy - gy) / d * depth_m
 
 
 if __name__ == "__main__":

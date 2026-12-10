@@ -456,9 +456,29 @@ def clean_records(
 # Re-run on a saved raw file
 # ---------------------------------------------------------------------------
 
-def reclean_file(raw_path: Path, out_path: Optional[Path] = None) -> Path:
-    """Rebuild telemetry_<key>.json from raw_tracks_<key>.json without inference."""
+def reproject(records: list[dict], M, mode: str) -> list[dict]:
+    """Recompute x_m / y_m from each record's box with another ground method."""
+    from homography import box_point
+    out = []
+    for r in records:
+        if r.get("box"):
+            x, y = box_point(M, r["box"], mode)
+            r = {**r, "x_m": round(x, 3), "y_m": round(y, 3)}
+        out.append(r)
+    return out
+
+
+def reclean_file(raw_path: Path, out_path: Optional[Path] = None,
+                 ground: Optional[str] = None) -> Path:
+    """Rebuild telemetry_<key>.json from raw_tracks_<key>.json without inference.
+
+    ground: recompute positions from the saved boxes ("ground" or "body70");
+    None keeps the positions the run wrote.
+    """
     raw = json.loads(Path(raw_path).read_text())
+    if ground and ground != raw.get("ground_mode") and raw.get("homography"):
+        raw["records"] = reproject(raw["records"], np.array(raw["homography"]), ground)
+        raw["ground_mode"] = ground
     field = load_field(raw.get("field_id", DEFAULT_FIELD_ID))
     clock = ClockSync(raw["clock"].get("auto_offset_sec"), raw["clock"].get("teleop_offset_sec"))
     teams, quality, report = clean_records(
@@ -486,6 +506,8 @@ def build_telemetry(meta: dict, teams: dict, quality: dict, report: dict,
         "field_id": field.id,
         "field_dimensions_m": {"length": field.w, "width": field.h},
         "time_base": "match" if clock.source == "scoreboard" else "video",
+        "ground_mode": meta.get("ground_mode"),
+        "camera_check": meta.get("camera_check"),
         "clock": clock.to_json(),
         "teams": teams,
         "quality": quality,
@@ -495,6 +517,14 @@ def build_telemetry(meta: dict, teams: dict, quality: dict, report: dict,
 
 
 if __name__ == "__main__":
+    import argparse
     import sys
-    for p in sys.argv[1:]:
-        print("wrote", reclean_file(Path(p)))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    ap = argparse.ArgumentParser(description="Rebuild telemetry from raw_tracks files")
+    ap.add_argument("raw", nargs="+")
+    ap.add_argument("--ground", choices=["ground", "body70"], default=None,
+                    help="recompute positions from the boxes with this method")
+    ap.add_argument("--out", default=None, help="output path (one raw file only)")
+    a = ap.parse_args()
+    for p in a.raw:
+        print("wrote", reclean_file(Path(p), a.out, a.ground))
