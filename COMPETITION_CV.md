@@ -187,6 +187,7 @@ New Match Strategy UI: enable **CV trails** on Field Strategy; stacked 3-color h
      python scripts/compare_marks.py outputs/<key>/telemetry_<key>.json marks_<key>.json --scout outputs/<key>/scout_<key>.json
      ```
      It prints the FUEL per robot from your marks against the estimate, and your roles against the classified ones.
+  5. With marks for two or more matches (keep them in `data/marks/`), `python scripts/tune_shots.py telemetry.json:marks.json ...` scores `shots.py`'s settings on all of them, and checks each by leaving its match out.
 - **Parked robots** (since 2026-12-11): a static track that lives 30 s or more, well inside the walls, is no longer dropped as a ghost when a robot of its alliance has almost no data otherwise. It goes to that robot (id source `parked`).
 - **Tests:** `python -m pytest tests`.
 - **Further reading:** the format is in `docs/TELEMETRY_FORMAT.md`, and why it changed is in `docs/REVIEW-2026-12-10.md`.

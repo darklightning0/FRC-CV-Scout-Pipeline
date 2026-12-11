@@ -52,7 +52,7 @@
 <div class="row" style="margin-top:8px"><label>Notes <input id="notes" size="80" placeholder="e.g. 11300 shoots from the neutral zone; camera cut at 1:20"></label></div>
 <script>
 "use strict";
-const ROLES = ["", "cycler", "passer", "stealer", "defender", "idle", "neutral-shooter", "other"];
+const ROLES = ["", "cycler", "passer", "stealer", "defender", "idle", "other"];   // passer: also a robot that pushes FUEL home with its body
 const v = document.getElementById("v"), tl = document.getElementById("tl"), teamsEl = document.getElementById("teams");
 let videoName = "", tel = null, teams = [], marks = [], open = {}, roles = {}, rises = [];
 

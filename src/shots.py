@@ -31,13 +31,16 @@ import numpy as np
 
 WINDOW = (-3.0, -0.3)       # seconds relative to the counter rise
 RANGE_M = 7.0
-MAX_SPEED = 1.5
+MAX_SPEED = 0.8             # tuned on hand marks (2026-12-11): 1.5 credited robots driving past the hub
 SAMPLE_DT = 0.1             # resample tracks to 10 Hz
-BURST_GAP = 4.0             # s between credits that still count as one burst of shooting
+BURST_GAP = 8.0             # s between credits that still count as one burst of shooting (a turret pauses and starts again
+                            # without moving: 4 s lost it; tuned on hand marks, 2026-12-11)
 RELOAD_M = 1.0              # how far from where it last scored a robot must go to have FUEL again
 RELOAD_SEC = 2.0            # ... and for how long (a short blip is a tracking mistake, not a trip)
 PRELOAD = 8                 # FUEL a robot may start with (game manual)
 HOPPER = 50                 # the most one robot is credited between reloads (a generous hopper)
+OWN_ZONE_M = 0.5            # a robot shoots from its own alliance zone (the hub's net stops shots from the neutral zone's side):
+                            # credited only up to this far past its zone line; None: anywhere within RANGE_M
 
 
 def hub_centres(field) -> dict:
@@ -96,6 +99,8 @@ def attribute(events: list[dict], teams: dict, alliance_of: dict, field) -> dict
                 continue
             m = (t >= ev["t"] + WINDOW[0]) & (t <= ev["t"] + WINDOW[1])
             shooting = m & (np.hypot(x - hx, y - hy) <= RANGE_M) & (s <= MAX_SPEED)
+            if OWN_ZONE_M is not None:
+                shooting &= (x <= field.blue_zone_x + OWN_ZONE_M) if a == "blue" else (x >= field.red_zone_x - OWN_ZONE_M)
             k = int(shooting.sum())
             if k:
                 weights[team] = k / n_window
@@ -130,7 +135,8 @@ def attribute(events: list[dict], teams: dict, alliance_of: dict, field) -> dict
     totals = {a: sum(e["delta"] for e in events if e["alliance"] == a) for a in ("red", "blue")}
     return {
         "method": {"window_s": list(WINDOW), "range_m": RANGE_M, "max_speed_mps": MAX_SPEED,
-                   "burst_gap_s": BURST_GAP, "reload_m": RELOAD_M, "reload_s": RELOAD_SEC, "preload": PRELOAD, "hopper": HOPPER},
+                   "burst_gap_s": BURST_GAP, "reload_m": RELOAD_M, "reload_s": RELOAD_SEC, "preload": PRELOAD, "hopper": HOPPER,
+                   "own_zone_m": OWN_ZONE_M},
         "per_team": per_team,
         "fuel_total": totals,
         "unattributed": {k: round(v, 1) for k, v in unattributed.items() if v > 0.05},
