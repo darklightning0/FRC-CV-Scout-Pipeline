@@ -174,6 +174,16 @@ New Match Strategy UI: enable **CV trails** on Field Strategy; stacked 3-color h
     python scripts/check_frame.py <video> --event <event>
     ```
     It should say AGREES.
+- **Checking FUEL per robot and roles by hand.**
+  1. Open `scripts/mark_shots.html` in a browser (double-click it).
+  2. Load the match video and `outputs/<key>/telemetry_<key>.json`. Gold ticks on the timeline are the scoreboard's FUEL rises.
+  3. Press a robot's key (1–3 red, 4–6 blue) when it starts shooting and again when it stops. Pick each robot's role, then Save.
+  4. Compare:
+     ```bash
+     python scripts/compare_marks.py outputs/<key>/telemetry_<key>.json marks_<key>.json --scout outputs/<key>/scout_<key>.json
+     ```
+     It prints the FUEL per robot from your marks against the estimate, and your roles against the classified ones.
+- **Parked robots** (since 2026-12-11): a static track that lives 30 s or more, well inside the walls, is no longer dropped as a ghost when a robot of its alliance has almost no data otherwise. It goes to that robot (id source `parked`).
 - **Tests:** `python -m pytest tests`.
 - **Further reading:** the format is in `docs/TELEMETRY_FORMAT.md`, and why it changed is in `docs/REVIEW-2026-12-10.md`.
 

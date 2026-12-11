@@ -228,3 +228,21 @@ def test_older_calibrations_and_raw_files_are_mirrored_to_the_field_frame():
     assert out["frame"] == "wpilib" and abs(out["records"][0]["y_m"] - 7.069) < 1e-6
     assert np.allclose(out["homography"], N) and np.allclose(out["view2_config"]["halves"][0]["H"], N)
     assert tc.legacy_raw_to_wpilib(out)["records"][0]["y_m"] == out["records"][0]["y_m"]    # only once
+
+
+def test_a_parked_robot_is_given_to_its_missing_team_not_dropped():
+    # red: 9427 and 9519 drive all match; 8151 never shows up except as a static unnamed track under the trench for 60 s
+    ros = {"red": ["8151", "9427", "9519"], "blue": []}
+    drivers = _drive(1, "9427", 0, 60 * 60, 3, 2, 0.05, 0, "red_1") + _drive(2, "9519", 0, 60 * 60, 3, 6, 0.05, 0, "red_2")
+    parked = [_rec(f, 13.1, 0.7, None, 112, "red_3") for f in range(0, 60 * 60)]
+    wall = [_rec(f, 13.3, 0.2, None, 113, "red_3") for f in range(0, 60 * 60)]          # too near the wall for a robot
+    ev = [{"track_id": 1, "team": "9427"}, {"track_id": 2, "team": "9519"}]
+    teams, q, rep = tc.clean_records(drivers + parked + wall, ev, FPS, rosters=ros)
+    assert rep["parked_tracks"] == [{"track": ["t", 112], "team": "8151"}]
+    assert len(teams["8151"]) == 60 * 60 and all(abs(r["x_m"] - 13.1) < 0.05 for r in teams["8151"])
+    assert rep["ghost_samples_dropped"] == 60 * 60                                     # the one at the wall still goes
+    teams, q, rep = tc.clean_records(drivers + parked, ev, FPS, rosters=ros, parked=False)
+    assert "8151" not in teams and rep["parked_tracks"] == []
+    # with two robots missing and no names, it is ambiguous: dropped
+    teams, q, rep = tc.clean_records(drivers[: 60 * 60] + parked, ev[:1], FPS, rosters=ros)
+    assert rep["parked_tracks"] == []

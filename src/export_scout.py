@@ -41,7 +41,7 @@ from telemetry_clean import (AUTO_LEN, DEFAULT_FIELD_ID, END_GAME_START, MATCH_L
 
 FORMAT, VERSION = "ordinate2d-scout", 1
 DT = 0.1
-Q = {"ocr": 0, "master": 1, "provisional": 2, "view2": 3}
+Q = {"ocr": 0, "master": 1, "provisional": 2, "view2": 3, "parked": 4}
 SHIFT1 = TELEOP_START + 10.0
 SHIFT_LEN = 25.0
 

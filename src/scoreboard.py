@@ -27,8 +27,8 @@ import numpy as np
 FIELDS = {
     "red_score": (0.062, 0.12, 0.415, 0.465),
     "blue_score": (0.062, 0.12, 0.542, 0.585),
-    "red_fuel": (0.066, 0.103, 0.055, 0.105),
-    "blue_fuel": (0.066, 0.103, 0.900, 0.960),
+    "red_fuel": (0.066, 0.103, 0.05, 0.16),     # wide enough for "39 / 100" (FUEL / the next goal), as some events show it
+    "blue_fuel": (0.066, 0.103, 0.88, 0.99),
 }
 ARROWS = {"red": (0.06, 0.105, 0.152, 0.188), "blue": (0.06, 0.105, 0.812, 0.848)}
 ARROW_ON = 0.2              # share of yellow pixels in the arrow box
@@ -37,7 +37,9 @@ SERIES = ("red_score", "blue_score", "red_fuel", "blue_fuel")
 
 
 def parse_int(texts) -> Optional[int]:
-    s = re.sub(r"\D", "", "".join(texts))
+    """The number read; of "39/100" (FUEL / the next goal, as some events show the counter) the part before the slash."""
+    s = "".join(texts).split("/")[0]
+    s = re.sub(r"\D", "", s)
     return int(s) if s and len(s) <= 3 else None
 
 

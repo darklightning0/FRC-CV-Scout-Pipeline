@@ -56,7 +56,13 @@ GAP_SPLIT_SEC = 0.5           # no smoothing across gaps longer than this
 FIT_HALF_SEC = 0.15           # local linear fit window: +-0.15 s
 COURSE_MIN_SPEED = 0.3        # below this the direction of travel is noise
 
-ID_RANK = {"ocr": 0, "master": 1, "provisional": 2, "view2": 3}   # view2: second_view.py
+ID_RANK = {"ocr": 0, "master": 1, "provisional": 2, "view2": 3, "parked": 4}   # view2: second_view.py; parked: below
+
+# A static track is not always a ghost: a robot can park all match (8151 at Yeditepe sat under the trench). Before dropping it, it is
+# given to a robot of its alliance that has almost no data otherwise.
+PARKED_MIN_SEC = 30.0         # the static track lived this long
+PARKED_WALL_M = 0.4           # its centre is this far inside the walls (a robot with bumpers can't be nearer)
+PARKED_MAX_COV = 0.2          # the robot it is given to has under this share of the match otherwise
 
 
 # ---------------------------------------------------------------------------
@@ -281,6 +287,34 @@ def find_ghosts(records: list[dict], confirmed: dict, fps: float) -> dict:
     return ghosts
 
 
+def rescue_parked(ghosts: dict, ghost_recs: dict, by_team: dict, rosters: dict, field) -> dict:
+    """Static tracks that are a parked robot: {group key: team}. A static (not narrow) track that lived PARKED_MIN_SEC or more, well
+    inside the walls, on a side whose roster has a robot with under PARKED_MAX_COV of the match otherwise, goes to that robot: the
+    one its pigeonhole names voted for, or the only one missing on that side. Ambiguous cases stay dropped."""
+    def cov(team):
+        return len({int(r["_m"] * 10) for r in by_team.get(team, [])}) / (MATCH_LEN * 10)
+    out, taken = {}, set()
+    cands = []
+    for key, reason in ghosts.items():
+        rs = ghost_recs.get(key) or []
+        if not reason.startswith("static") or not rs:
+            continue
+        life = max(r["_m"] for r in rs) - min(r["_m"] for r in rs)
+        x, y = float(np.median([r["x_m"] for r in rs])), float(np.median([r["y_m"] for r in rs]))
+        if life < PARKED_MIN_SEC or not (PARKED_WALL_M <= x <= field.w - PARKED_WALL_M and PARKED_WALL_M <= y <= field.h - PARKED_WALL_M):
+            continue
+        side = Counter((r.get("master_id") or "").split("_")[0] for r in rs).most_common(1)[0][0]
+        cands.append((life, key, side, Counter(str(r["provisional_team"]) for r in rs if r.get("provisional_team"))))
+    for life, key, side, votes in sorted(cands, key=lambda c: c[0], reverse=True):
+        missing = [t for t in sorted(rosters.get(side, ())) if t not in taken and cov(t) < PARKED_MAX_COV]
+        named = [t for t, _ in votes.most_common() if t in missing]
+        team = named[0] if named else (missing[0] if len(missing) == 1 else None)
+        if team:
+            out[key] = team
+            taken.add(team)
+    return out
+
+
 def _local_fit(t: np.ndarray, v: np.ndarray, half: float):
     """Local linear fit at every sample: (value, slope)."""
     lo = np.searchsorted(t, t - half, side="left")
@@ -307,8 +341,12 @@ def clean_records(
     clock: Optional[ClockSync] = None,
     field: Optional[Field] = None,
     rosters: Optional[dict] = None,
+    parked: bool = True,
 ) -> tuple[dict, dict, dict]:
     """Raw per-frame records -> (teams, quality, report).
+
+    parked: give a parked robot's static track to it (rescue_parked) instead of dropping it as a ghost. clean_with_view2's first
+    pass turns it off, so the second view still sees that robot as missing and fills it from its own view first.
 
     rosters: {"red": [...], "blue": [...]}. A name from the other alliance is
     refused: BoT-SORT track ids ignore the class, so a red box can inherit a
@@ -332,7 +370,11 @@ def clean_records(
 
     # 3. ghosts (judged before naming, on whole tracks)
     ghosts = find_ghosts(recs, confirmed, fps)
-    ghost_n = sum(1 for r in recs if _group_key(r) in ghosts)
+    ghost_recs: dict = defaultdict(list)
+    for r in recs:
+        if _group_key(r) in ghosts:
+            ghost_recs[_group_key(r)].append(r)
+    ghost_n = sum(len(v) for v in ghost_recs.values())
     recs = [r for r in recs if _group_key(r) not in ghosts]
 
     # 2. identity
@@ -361,6 +403,12 @@ def clean_records(
             cross += 1
             continue
         by_team[team].append({**r, "_id": src})
+
+    parked = rescue_parked(ghosts, ghost_recs, by_team, rosters, field) if parked else {}
+    for key, team in parked.items():
+        by_team[team].extend({**r, "_id": "parked"} for r in ghost_recs[key])
+        ghost_n -= len(ghost_recs[key])
+        del ghosts[key]
 
     teams, quality = {}, {}
     for team, rs in by_team.items():
@@ -444,6 +492,7 @@ def clean_records(
             "id_ocr_pct": round(100.0 * ids["ocr"] / len(result), 1) if result else 0.0,
             "id_provisional_pct": round(100.0 * ids["provisional"] / len(result), 1) if result else 0.0,
             "view2_pct": round(100.0 * ids["view2"] / len(result), 1) if result else 0.0,
+            "parked_pct": round(100.0 * ids["parked"] / len(result), 1) if result else 0.0,
             "dropped_duplicates": q["duplicates"],
             "dropped_jumps": q["jumps"],
             "dropped_out_of_field": q["out_of_field"],
@@ -452,6 +501,7 @@ def clean_records(
     report = {
         "ghost_tracks": [{"track": list(k), "reason": v} for k, v in ghosts.items()],
         "ghost_samples_dropped": ghost_n,
+        "parked_tracks": [{"track": list(k), "team": t} for k, t in parked.items()],
         "cross_alliance_names_dropped": cross,
         "confirmed_tracks": len(confirmed),
     }
@@ -463,9 +513,9 @@ def clean_with_view2(raw_records: list[dict], correction_events: list[dict], fps
                      view2_frames: Optional[list] = None, view2_cfg: Optional[dict] = None):
     """clean_records, then (if the video has a second view) a second pass with
     the second view's tracklets filling what the main view missed."""
-    teams, quality, report = clean_records(raw_records, correction_events, fps, clock, field, rosters)
     if not view2_frames or not view2_cfg:
-        return teams, quality, report
+        return clean_records(raw_records, correction_events, fps, clock, field, rosters)
+    teams, quality, report = clean_records(raw_records, correction_events, fps, clock, field, rosters, parked=False)
     import second_view
     cfg = {**view2_cfg, "halves": [{**h, "H": np.asarray(h["H"], dtype=float)} for h in view2_cfg["halves"]]}
     alliance_of = {str(t): a for a in ("red", "blue") for t in rosters.get(a, [])}

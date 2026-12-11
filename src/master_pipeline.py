@@ -468,7 +468,7 @@ def read_scoreboard(video_path: Path, reader, fps: float, limit_sec: float = 240
             for key, (fy0, fy1, fx0, fx1) in scoreboard.FIELDS.items():
                 c = frame[int(h * fy0):int(h * fy1), int(w * fx0):int(w * fx1)]
                 c = cv2.resize(c, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-                row[key] = scoreboard.parse_int(reader.readtext(c, allowlist="0123456789", detail=0))
+                row[key] = scoreboard.parse_int(reader.readtext(c, allowlist="0123456789/", detail=0))
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
             for a, (fy0, fy1, fx0, fx1) in scoreboard.ARROWS.items():
                 row[f"{a}_arrow"] = round(scoreboard.yellow_share(

@@ -14,6 +14,7 @@ import telemetry_clean as tc  # noqa: E402
 def test_parse_int():
     assert sb.parse_int(["1", "36"]) == 136 and sb.parse_int([]) is None
     assert sb.parse_int(["12345"]) is None
+    assert sb.parse_int(["39/100"]) == 39 and sb.parse_int(["262/360"]) == 262 and sb.parse_int(["1", "/", "100"]) == 1
 
 
 def test_misreads_are_removed_and_series_never_falls():

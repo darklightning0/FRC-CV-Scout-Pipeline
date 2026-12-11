@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mark shots</title>
+<!--
+  scripts/mark_shots.html — mark by hand when each robot shoots, to check shots.py's FUEL per robot and scout_profile.py's roles.
+  Open this file in a browser (double-click it). Then:
+    1. Video: the match video (outputs/<key>/<key>_source.mp4 or the original file).
+    2. Telemetry: outputs/<key>/telemetry_<key>.json (its teams, its clock and the scoreboard's FUEL rises, drawn as ticks).
+    3. Watch, and press a robot's key (1 2 3 red, 4 5 6 blue) when it starts shooting and again when it stops.
+    4. Pick each robot's role, then Save: marks_<key>.json. Compare: python scripts/compare_marks.py telemetry.json marks.json
+  Marks are kept in this browser too (per video name), so closing the page loses nothing.
+-->
+<style>
+  :root { --bg: #f5f6f8; --fg: #17191c; --mute: #5b6270; --line: #d5d9e0; --red: #d6303a; --blue: #2a63d6; --panel: #ffffff; --tick: #b08900; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #121417; --fg: #e8eaee; --mute: #9aa1ad; --line: #2c3139; --red: #ff5a63; --blue: #5b8dff; --panel: #1a1d22; --tick: #e2b714; color-scheme: dark } }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; margin: 0; padding: 12px 16px; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  video { width: 100%; max-height: 62vh; background: #000; border-radius: 6px; display: block; }
+  canvas { width: 100%; height: 150px; display: block; cursor: pointer; }
+  .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .team select { width: 100%; margin-top: 4px; }
+  .team { border: 2px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .team.red { border-color: var(--red); } .team.blue { border-color: var(--blue); }
+  .team.on { box-shadow: 0 0 0 3px var(--tick) inset; }
+  .team b { font-size: 16px; } .key { color: var(--mute); font-size: 12px; }
+  select, input, button { font: inherit; }
+  button { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+  .mute { color: var(--mute); font-size: 12px; }
+  #status { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Mark shots</h1>
+<div class="row panel">
+  <label>Video <input type="file" id="fVideo" accept="video/*"></label>
+  <label>Telemetry <input type="file" id="fTel" accept=".json"></label>
+  <label>Continue marks <input type="file" id="fMarks" accept=".json"></label>
+  <button id="save">Save marks</button>
+  <span class="mute" id="saved"></span>
+</div>
+<video id="v" controls preload="auto"></video>
+<div class="row" style="margin-top:8px">
+  <span id="status">no video</span>
+  <span class="mute">Space play/pause · ←/→ 0.5 s · Shift+←/→ 5 s · , . one frame · [ ] speed · 1–6 start/stop shooting · Backspace undo · click the timeline to seek</span>
+</div>
+<div class="teams" id="teams"></div>
+<div class="panel" style="margin-top:8px"><canvas id="tl"></canvas></div>
+<div class="row" style="margin-top:8px"><label>Notes <input id="notes" size="80" placeholder="e.g. 11300 shoots from the neutral zone; camera cut at 1:20"></label></div>
+<script>
+"use strict";
+const ROLES = ["", "cycler", "passer", "stealer", "defender", "idle", "neutral-shooter", "other"];
+const v = document.getElementById("v"), tl = document.getElementById("tl"), teamsEl = document.getElementById("teams");
+let videoName = "", tel = null, teams = [], marks = [], open = {}, roles = {}, rises = [];
+
+function store() { try { localStorage.setItem("marks:" + videoName, JSON.stringify(dump())); } catch (e) {} }
+function restore() { try { const s = localStorage.getItem("marks:" + videoName); if (s) load(JSON.parse(s)); } catch (e) {} }
+function dump() {
+  return { format: "robotdetector-shot-marks", version: 1, video: videoName, match_key: tel ? tel.match_key : null,
+           teams: teams.map(t => ({ team: t.team, alliance: t.alliance })), marks: marks.slice().sort((a, b) => a.t0 - b.t0),
+           open: Object.entries(open).map(([team, t0]) => ({ team, t0 })), roles, notes: document.getElementById("notes").value,
+           saved_at: new Date().toISOString() };
+}
+function load(d) {
+  if (!d || d.format !== "robotdetector-shot-marks") { alert("That is not a marks file."); return; }
+  if (!teams.length && d.teams) setTeams(d.teams);
+  marks = d.marks || []; roles = d.roles || {}; open = {};
+  (d.open || []).forEach(o => open[o.team] = o.t0);
+  document.getElementById("notes").value = d.notes || "";
+  drawTeams(); draw();
+}
+function setTeams(list) {
+  const red = list.filter(t => t.alliance === "red"), blue = list.filter(t => t.alliance === "blue");
+  teams = [...red, ...blue].map((t, k) => ({ team: String(t.team), alliance: t.alliance, key: String(k + 1) }));
+  drawTeams();
+}
+function drawTeams() {
+  teamsEl.innerHTML = "";
+  teams.forEach(t => {
+    const n = marks.filter(m => m.team === t.team).length;
+    const d = document.createElement("div");
+    d.className = `team ${t.alliance}${open[t.team] != null ? " on" : ""}`;
+    d.innerHTML = `<div><b>${t.team}</b> <span class="key">key ${t.key}</span></div><div class="mute">${n} shooting spells${open[t.team] != null ? " · shooting now" : ""}</div>`;
+    const s = document.createElement("select");
+    ROLES.forEach(r => { const o = document.createElement("option"); o.value = r; o.textContent = r || "role…"; s.appendChild(o); });
+    s.value = roles[t.team] || "";
+    s.onchange = () => { roles[t.team] = s.value; store(); };
+    d.appendChild(s);
+    teamsEl.appendChild(d);
+  });
+}
+// The telemetry's clock (video time = match time + offset; telemetry_clean.ClockSync)
+function videoTime(mt) {
+  const c = tel && tel.clock; if (!c || c.source !== "scoreboard") return mt;
+  const a = c.auto_offset_sec, b = c.teleop_offset_sec;
+  if (mt <= 20) return mt + a; if (mt >= 23) return mt + b;
+  return (a + 20) + (mt - 20) / 3 * ((b + 23) - (a + 20));
+}
+function toggle(team) {
+  const t = +v.currentTime.toFixed(2);
+  if (open[team] != null) { const t0 = open[team]; delete open[team]; if (t > t0) marks.push({ team, t0, t1: t }); }
+  else open[team] = t;
+  store(); drawTeams(); draw();
+}
+function draw() {
+  const dpr = devicePixelRatio || 1, W = tl.clientWidth, H = tl.clientHeight;
+  tl.width = W * dpr; tl.height = H * dpr;
+  const g = tl.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
+  const dur = v.duration || 1, x = t => 60 + (W - 70) * t / dur, rowH = (H - 22) / Math.max(teams.length, 1);
+  g.font = "11px system-ui"; g.fillStyle = col("--tick");
+  rises.forEach(r => { const y = r.alliance === "red" ? 0 : rowH * 3; g.fillRect(x(r.vt), 18 + y, 1, rowH * 3); });
+  teams.forEach((t, k) => {
+    const y = 18 + k * rowH;
+    g.fillStyle = col(t.alliance === "red" ? "--red" : "--blue");
+    g.fillText(t.team, 4, y + rowH * 0.65);
+    marks.filter(m => m.team === t.team).forEach(m => g.fillRect(x(m.t0), y + 3, Math.max(2, x(m.t1) - x(m.t0)), rowH - 6));
+    if (open[t.team] != null) { g.globalAlpha = 0.4; g.fillRect(x(open[t.team]), y + 3, Math.max(2, x(v.currentTime) - x(open[t.team])), rowH - 6); g.globalAlpha = 1; }
+  });
+  g.fillStyle = col("--mute");
+  for (let s = 0; s < dur; s += 30) g.fillText(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, x(s), 11);
+  g.fillStyle = col("--fg"); g.fillRect(x(v.currentTime), 14, 2, H - 14);
+}
+function status() {
+  const t = v.currentTime;
+  let s = `video ${t.toFixed(2)} s · speed ${v.playbackRate}×`;
+  if (tel && tel.clock && tel.clock.source === "scoreboard") {
+    const mt = t <= 20 + tel.clock.auto_offset_sec ? t - tel.clock.auto_offset_sec : t - tel.clock.teleop_offset_sec;
+    s += ` · match ≈ ${mt.toFixed(1)} s`;
+  }
+  document.getElementById("status").textContent = s;
+}
+tl.onclick = e => { const r = tl.getBoundingClientRect(); v.currentTime = Math.max(0, (e.clientX - r.left - 60) / (r.width - 70) * (v.duration || 0)); };
+v.ontimeupdate = () => { status(); draw(); };
+v.onloadedmetadata = () => { status(); draw(); };
+addEventListener("resize", draw);
+document.getElementById("fVideo").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  videoName = f.name; v.src = URL.createObjectURL(f); restore();
+};
+document.getElementById("fTel").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const d = JSON.parse(await f.text());
+  tel = { match_key: d.match_key, clock: d.clock };
+  setTeams([...(d.red_teams || []).map(team => ({ team, alliance: "red" })), ...(d.blue_teams || []).map(team => ({ team, alliance: "blue" }))]);
+  rises = (d.fuel_events || []).map(r => ({ alliance: r.alliance, vt: videoTime(r.t) }));
+  restore(); draw(); status();
+};
+document.getElementById("fMarks").onchange = async e => { const f = e.target.files[0]; if (f) { load(JSON.parse(await f.text())); store(); } };
+document.getElementById("notes").oninput = store;
+document.getElementById("save").onclick = () => {
+  const d = dump(), a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: "application/json" }));
+  a.download = `marks_${d.match_key || videoName.replace(/\.[^.]+$/, "")}.json`; a.click();
+  document.getElementById("saved").textContent = `saved ${d.marks.length} spells at ${new Date().toLocaleTimeString()}`;
+};
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  const t = teams.find(t => t.key === e.key);
+  if (t) { toggle(t.team); e.preventDefault(); return; }
+  const step = e.shiftKey ? 5 : 0.5;
+  if (e.key === " ") { v.paused ? v.play() : v.pause(); }
+  else if (e.key === "ArrowLeft") v.currentTime -= step;
+  else if (e.key === "ArrowRight") v.currentTime += step;
+  else if (e.key === ",") { v.pause(); v.currentTime -= 1 / 30; }
+  else if (e.key === ".") { v.pause(); v.currentTime += 1 / 30; }
+  else if (e.key === "[") v.playbackRate = Math.max(0.25, v.playbackRate / 2);
+  else if (e.key === "]") v.playbackRate = Math.min(4, v.playbackRate * 2);
+  else if (e.key === "Backspace") { marks.pop(); store(); drawTeams(); draw(); }
+  else return;
+  e.preventDefault(); status();
+});
+</script>
+</body>
+</html>

@@ -47,7 +47,7 @@ ground_mode, camera_check,
 teams { "<team>": [ {frame, time_sec, video_sec, x_m, y_m, speed_mps,
                      vx_mps, vy_mps, course_deg, seg, id} ] },
 quality { "<team>": {samples, coverage_pct, segments, id_ocr_pct,
-                     id_provisional_pct, view2_pct, dropped_duplicates, dropped_jumps,
+                     id_provisional_pct, view2_pct, parked_pct, dropped_duplicates, dropped_jumps,
                      dropped_out_of_field, handovers} },
 cleaning {ghost_tracks [{track, reason}], ghost_samples_dropped, confirmed_tracks,
           view2 {band_points, unexplained, tracklets, assigned_points, per_team}},
@@ -111,7 +111,7 @@ result {blue, red, blue_fuel, red_fuel}
 - `p` is `robot_gym`'s period: `auto`, `pause`, `transition`, `shift1`…`shift4`, `endgame`.
 - `a`, `s` and `f` are the hub lights, the scores and the FUEL counters from the broadcast.
 - `course` is in radians, or null below 0.3 m/s.
-- `q` is the identity source: 0 OCR, 1 slot, 2 pigeonhole, 3 second camera.
+- `q` is the identity source: 0 OCR, 1 slot, 2 pigeonhole, 3 second camera, 4 a parked robot's static track (`rescue_parked`).
 - `null` means no sample within 0.05 s.
 - `profile` (`src/scout_profile.py`):
   - `top_speed_mps` (p95) and `accel_mps2` (p95);
