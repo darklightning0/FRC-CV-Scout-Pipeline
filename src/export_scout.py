@@ -35,7 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-from scout_profile import classify, profile, twin_drive
+from scout_profile import classify, primary_secondary, profile, role_timeline, twin_drive
 from telemetry_clean import (AUTO_LEN, DEFAULT_FIELD_ID, END_GAME_START, MATCH_LEN, TELEOP_START,
                              load_field)
 
@@ -107,12 +107,20 @@ def build(tel: dict) -> dict:
     tl = tel.get("scoreboard") or {}
     final = tel.get("scoreboard_final") or {}
     shots = (tel.get("shots") or {}).get("per_team", {})
+    credit_times = {}
+    for ev in (tel.get("shots") or {}).get("events", []):
+        for t, c in (ev.get("credit") or {}).items():
+            if c >= 0.5:
+                credit_times.setdefault(str(t), []).append(ev["t"])
     teams = []
     for t in order:
         a = alliance[t]
         p = profile(tel["teams"][t], a, field, tl or None, shots.get(t), final.get(f"{a}_fuel"))
+        windows = role_timeline(tel["teams"][t], a, field, tl or None, credit_times.get(t), MATCH_LEN)
+        role = classify(p)
         teams.append({"team": t, "alliance": a, "quality": tel.get("quality", {}).get(t, {}),
-                      "profile": p, "role": classify(p), "drive": twin_drive(p)})
+                      "profile": p, "role": role, "roles": {**primary_secondary(role["role"], windows), "timeline": windows},
+                      "drive": twin_drive(p)})
     samplers = [_sampler(sorted(tel["teams"][t], key=lambda r: r["time_sec"])) for t in order]
     board = _board_at(tl)
     frames = []

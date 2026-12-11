@@ -128,5 +128,12 @@ result {blue, red, blue_fuel, red_fuel}
   - passer: 55 % or more in the neutral zone and under 20 % of its alliance's FUEL;
   - otherwise cycler.
 
-  The thresholds are a first guess, to be tuned on hand-labelled matches.
+  The rules agree with the owner's hand marks for 10 of 11 robots (2026-12-11).
+- `roles` (added 2026-12-11; a reader that does not know it can ignore it), a primary and a secondary role, because a robot often does two things (a defender that passes between, a passer that blocks the trench):
+  - `role`: the primary, the same as `role.role` above;
+  - `secondary`: the commonest other label of the 10 s stretches, if it holds 20 % of them, else null;
+  - `shares`: each label's share of the stretches;
+  - `idle_from`: the match time from which it stood still to the end (three or more idle stretches at the end: broken, stuck), else null;
+  - `timeline`: [{t0, t1, role, why}] per 10 s. A stretch is idle (moving under 25 %, no FUEL), defender or stealer (half of it in the opponent's zone, their hub on or off), cycler (FUEL credited in it), passer (half in the neutral zone, no FUEL, and not home within 10 s after; a cycler collecting there goes home to shoot), else cycler.
+  - The primary is not the vote of the stretches: defending comes in short bursts that a vote misses.
 - `drive` holds the twin's `maxSpeed` and `maxAccel` as measured. `robot_gym` adds a 25 % margin for a ghost.

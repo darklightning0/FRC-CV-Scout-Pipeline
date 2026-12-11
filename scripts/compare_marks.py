@@ -69,7 +69,8 @@ def compare(tel: dict, marks: dict, scout: dict | None = None) -> dict:
     roles = {}
     if scout:
         for t in scout.get("teams", []):
-            roles[str(t["team"])] = {"classified": (t.get("role") or {}).get("role"), "marked": (marks.get("roles") or {}).get(str(t["team"])) or None}
+            roles[str(t["team"])] = {"classified": (t.get("role") or {}).get("role"),
+                                     "primary": (t.get("roles") or {}).get("role"), "secondary": (t.get("roles") or {}).get("secondary"), "marked": (marks.get("roles") or {}).get(str(t["team"])) or None}
     return {"match_key": tel.get("match_key"), "fuel_total": total, "agreement": round(same / total, 3) if total else None,
             "unmarked": unmarked, "per_team": per, "roles": roles,
             "mean_abs_diff": round(sum(abs(p["diff"]) for p in per.values()) / max(len(per), 1), 1)}
@@ -89,11 +90,11 @@ def main(argv=None):
     r = compare(tel, marks, json.load(open(a.scout)) if a.scout else None)
     print(f"{r['match_key']}: {r['fuel_total']:.0f} FUEL; the estimate credits the marked robot for {100 * (r['agreement'] or 0):.0f} %; "
           f"unmarked {r['unmarked'] or 'none'}; mean |difference| {r['mean_abs_diff']} FUEL per robot")
-    print(f"{'team':>6} {'all.':>5} {'spells':>6} {'marked':>7} {'estimate':>8} {'diff':>6}   role marked / classified")
+    print(f"{'team':>6} {'all.':>5} {'spells':>6} {'marked':>7} {'estimate':>8} {'diff':>6}   role marked / classified / primary+secondary")
     for t, p in r["per_team"].items():
         ro = r["roles"].get(t, {})
         print(f"{t:>6} {p['alliance']:>5} {p['spells']:>6} {p['marked']:>7} {p['estimate']:>8} {p['diff']:>+6}   "
-              f"{ro.get('marked') or '-'} / {ro.get('classified') or '-'}")
+              f"{ro.get('marked') or '-'} / {ro.get('classified') or '-'} / {ro.get('primary') or '-'}" + (f"+{ro['secondary']}" if ro.get('secondary') else ""))
     if a.json:
         with open(a.json, "w") as f:
             json.dump(r, f, indent=1)

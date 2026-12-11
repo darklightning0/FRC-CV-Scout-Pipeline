@@ -32,4 +32,4 @@ def test_a_rise_shared_by_two_marked_robots_and_a_wrong_credit():
     r = compare(tel([{"2": 4}, None, None]), m, scout={"teams": [{"team": "1", "role": {"role": "passer"}}]})
     assert r["per_team"]["1"]["marked"] == 2 and r["per_team"]["3"]["marked"] == 2
     assert r["per_team"]["2"]["diff"] == 4 and r["agreement"] == 0
-    assert r["roles"]["1"] == {"classified": "passer", "marked": "cycler"}
+    assert r["roles"]["1"] == {"classified": "passer", "primary": None, "secondary": None, "marked": "cycler"}

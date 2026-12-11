@@ -164,6 +164,80 @@ def classify(p: dict) -> dict:
     return {"role": "cycler", "why": f"{p['cycles']} trips home, FUEL share {share}"}
 
 
+# Primary and secondary roles (the owner, 2026-12-11: "most of the matches it acts mostly defender ... but it also passes time to time").
+# Every ROLE_WINDOW_SEC of the match gets one label from what the robot did in it. The primary role is classify()'s, from the whole match
+# (defending comes in short bursts that a vote of stretches misses); the secondary is the commonest other label of the stretches, if it
+# holds SECONDARY_MIN_SHARE of them. Checked on the owner's hand marks (data/marks): 9427 and 5883 pass at times, 11166 passes after 40 s,
+# 11401 is idle from about 2:00.
+ROLE_WINDOW_SEC = 10.0
+SECONDARY_MIN_SHARE = 0.2
+WINDOW_MIN_SEEN = 3.0            # a stretch seen for less than this is not labelled
+PASSER_NO_HOME_SEC = 10.0        # a neutral-zone stretch is a passer's only if the robot is not home within this after it
+IDLE_END_STRETCHES = 3           # this many idle stretches at the end: it stopped (idle_from)
+
+
+def role_timeline(records: list[dict], alliance: str, field, timeline: Optional[dict] = None,
+                  credit_times: Optional[list] = None, match_len: float = 163.0) -> list[dict]:
+    """[{t0, t1, role, why}] per ROLE_WINDOW_SEC stretch: idle (moving under IDLE_MOVING_PCT), stealer / defender (half of it in the
+    opponent's zone while their hub is off / on), cycler (credited FUEL in it, or half of it in its own zone), passer (half of it in the
+    neutral zone, no FUEL), else cycler."""
+    if not records:
+        return []
+    recs = sorted(records, key=lambda r: r["time_sec"])
+    t = np.array([r["time_sec"] for r in recs])
+    x = np.array([r["x_m"] for r in recs])
+    s = np.array([r["speed_mps"] for r in recs])
+    dt = np.clip(np.diff(t, append=t[-1]), 0, 0.5)
+    them = "red" if alliance == "blue" else "blue"
+    their_active = _active_at(timeline, them)
+    zones = np.array([_zone(field, alliance, xi) for xi in x])
+    credits = np.array(sorted(credit_times or []))
+    out = []
+    t0 = 0.0
+    while t0 < match_len - 1e-9:
+        t1 = min(t0 + ROLE_WINDOW_SEC, match_len)
+        m = (t >= t0) & (t < t1)
+        seen = float(dt[m].sum())
+        if seen >= WINDOW_MIN_SEEN:
+            d = dt[m]
+            share = lambda mask: float(d[mask].sum()) / seen
+            moving = share(s[m] > STILL_MPS)
+            opp = zones[m] == "opp"
+            opp_on = share(opp & np.array([their_active(ti) for ti in t[m]]))
+            n_credit = int(((credits >= t0) & (credits < t1 + 1.0)).sum()) if len(credits) else 0
+            if moving * 100 < IDLE_MOVING_PCT and n_credit == 0:
+                role, why = "idle", f"moving {moving:.0%}"
+            elif share(opp) >= 0.5:
+                role, why = ("defender", "in their zone, their hub on") if opp_on >= share(opp) / 2 else ("stealer", "in their zone, their hub off")
+            elif n_credit:
+                role, why = "cycler", "credited FUEL"
+            elif share(zones[m] == "neutral") >= 0.5 and not ((t >= t1) & (t < t1 + PASSER_NO_HOME_SEC) & (zones == "own")).any():
+                role, why = "passer", "neutral zone, no FUEL, not home soon after"   # a cycler collecting there goes home to shoot
+            else:
+                role, why = "cycler", "own zone"
+            out.append({"t0": round(t0, 1), "t1": round(t1, 1), "role": role, "why": why})
+        t0 = t1
+    return out
+
+
+def primary_secondary(primary: str, windows: list[dict]) -> dict:
+    """{role, secondary, shares, why}: the primary role (classify's) and the commonest other label of role_timeline, if it holds
+    SECONDARY_MIN_SHARE of the stretches."""
+    from collections import Counter
+    n = len(windows)
+    ranked = Counter(w["role"] for w in windows).most_common()
+    shares = {k: round(v / n, 2) for k, v in ranked}
+    other = [(k, v) for k, v in ranked if k != primary]
+    sec = other[0][0] if other and other[0][1] / n >= SECONDARY_MIN_SHARE else None
+    why = f"{sec} in {other[0][1]} of {n} stretches of {ROLE_WINDOW_SEC:.0f} s" if sec else "no other role in a fifth of the match"
+    # stopped for good (broken, stuck, out of battery): the last IDLE_END_STRETCHES or more stretches are all idle
+    k = 0
+    while k < n and windows[n - 1 - k]["role"] == "idle":
+        k += 1
+    idle_from = windows[n - k]["t0"] if k >= IDLE_END_STRETCHES else None
+    return {"role": primary, "secondary": sec, "shares": shares, "why": why, "idle_from": idle_from}
+
+
 def twin_drive(p: dict) -> dict:
     """The twin's drive numbers this robot showed (robot_gym profiles' "drive")."""
     out = {}
