@@ -45,7 +45,7 @@
 <video id="v" controls preload="auto"></video>
 <div class="row" style="margin-top:8px">
   <span id="status">no video</span>
-  <span class="mute">Space play/pause · ←/→ 0.5 s · Shift+←/→ 5 s · , . one frame · [ ] speed · 1–6 start/stop shooting · Backspace undo · click the timeline to seek</span>
+  <span class="mute">Space play/pause · ←/→ 0.5 s · Shift+←/→ 5 s · , . one frame · [ ] speed · 1–6 start/stop shooting · Backspace undo · click the timeline to seek · Shift+click a bar to delete it</span>
 </div>
 <div class="teams" id="teams"></div>
 <div class="panel" style="margin-top:8px"><canvas id="tl"></canvas></div>
@@ -133,7 +133,22 @@ function status() {
   }
   document.getElementById("status").textContent = s;
 }
-tl.onclick = e => { const r = tl.getBoundingClientRect(); v.currentTime = Math.max(0, (e.clientX - r.left - 60) / (r.width - 70) * (v.duration || 0)); };
+tl.onclick = e => {
+  const r = tl.getBoundingClientRect(), t = (e.clientX - r.left - 60) / (r.width - 70) * (v.duration || 0);
+  if (e.shiftKey || e.altKey) {          // Shift+click (or Alt+click) on a bar deletes that spell, or cancels an open one
+    const k = Math.floor((e.clientY - r.top - 18) / ((r.height - 22) / Math.max(teams.length, 1)));
+    const team = teams[k] && teams[k].team, pad = 0.6 * (v.duration || 1) / r.width * 4;
+    if (!team) return;
+    if (open[team] != null && t >= open[team] - pad) { delete open[team]; }
+    else {
+      const i = marks.findIndex(m => m.team === team && t >= m.t0 - pad && t <= m.t1 + pad);
+      if (i < 0) return;
+      marks.splice(i, 1);
+    }
+    store(); drawTeams(); draw(); return;
+  }
+  v.currentTime = Math.max(0, t);
+};
 v.ontimeupdate = () => { status(); draw(); };
 v.onloadedmetadata = () => { status(); draw(); };
 addEventListener("resize", draw);
@@ -169,7 +184,11 @@ addEventListener("keydown", e => {
   else if (e.key === ".") { v.pause(); v.currentTime += 1 / 30; }
   else if (e.key === "[") v.playbackRate = Math.max(0.25, v.playbackRate / 2);
   else if (e.key === "]") v.playbackRate = Math.min(4, v.playbackRate * 2);
-  else if (e.key === "Backspace") { marks.pop(); store(); drawTeams(); draw(); }
+  else if (e.key === "Backspace") {     // cancels a spell still open, else removes the last one marked
+    const openTeams = Object.keys(open);
+    if (openTeams.length) delete open[openTeams[openTeams.length - 1]]; else marks.pop();
+    store(); drawTeams(); draw();
+  }
   else return;
   e.preventDefault(); status();
 });
