@@ -174,6 +174,10 @@ New Match Strategy UI: enable **CV trails** on Field Strategy; stacked 3-color h
     python scripts/check_frame.py <video> --event <event>
     ```
     It should say AGREES.
+- **Video quality and team lists** (learned on Bosphorus, 2026-12-11):
+  - use 1080p (the pipeline's `--url` download gets 1080p60). At 360p no bumper number is read;
+  - give the TBA match key (e.g. `--match-key 2026tuis2_sf5m1`, with the TBA key in `web/.env`). The screen fallback can misread a logo as a digit, and in playoffs it can't tell which three of an alliance's four played;
+  - for another event in the same arena and camera, `--event-key youtube` reuses the calibration. The camera check corrects a few pixels of movement.
 - **Checking FUEL per robot and roles by hand.**
   1. Open `scripts/mark_shots.html` in a browser (double-click it).
   2. Load the match video and `outputs/<key>/telemetry_<key>.json`. Gold ticks on the timeline are the scoreboard's FUEL rises.

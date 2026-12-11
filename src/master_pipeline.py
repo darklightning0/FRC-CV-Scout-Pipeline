@@ -379,18 +379,16 @@ def extract_teams_from_results_screen(
         ret, frame = cap.read()
         if ret:
             h, w = frame.shape[:2]
-            # Red banner containing 3 team numbers: y: 13-22%, x: 20-41%
-            red_crop = frame[int(h * 0.13):int(h * 0.22), int(w * 0.20):int(w * 0.41)]
-            # Blue banner containing 3 team numbers: y: 13-22%, x: 59-80%
-            blue_crop = frame[int(h * 0.13):int(h * 0.22), int(w * 0.59):int(w * 0.80)]
-
-            red_teams = _extract_team_numbers(red_crop, f"RED Scoreboard (at {test_sec}s)", max_teams=5)
-            blue_teams = _extract_team_numbers(blue_crop, f"BLUE Scoreboard (at {test_sec}s)", max_teams=5)
-
-            for t in red_teams:
-                red_votes[t] += 1
-            for t in blue_teams:
-                blue_votes[t] += 1
+            # The three team numbers per alliance: the older playoff banner (y 13-22 %) and the 2026 overlay's
+            # top bar (y 6-11 %, beside the scores); a layout that isn't there reads nothing.
+            # A team logo left of a number can be read as a digit (Bosphorus qm30: an "S" logo made 5883 "55883"); TBA's
+            # roster, tried first, has no such errors.
+            for y0, y1, (rx0, rx1), (bx0, bx1) in ((0.13, 0.22, (0.20, 0.41), (0.59, 0.80)),
+                                                   (0.06, 0.11, (0.22, 0.41), (0.59, 0.78))):
+                for votes, (x0, x1), side in ((red_votes, (rx0, rx1), "RED"), (blue_votes, (bx0, bx1), "BLUE")):
+                    crop = frame[int(h * y0):int(h * y1), int(w * x0):int(w * x1)]
+                    for t in _extract_team_numbers(crop, f"{side} Scoreboard (at {test_sec}s, y {y0})", max_teams=5):
+                        votes[t] += 1
 
     if VERBOSE_LOGGING:
         print(f"[TEAM-DETECT] Scoreboard votes - RED: {dict(red_votes)}")
