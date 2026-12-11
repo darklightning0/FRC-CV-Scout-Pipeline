@@ -1275,6 +1275,7 @@ def main(argv: Optional[List[str]] = None):
         "blue_teams": EXPECTED_BLUE,
         "processed_at": processed_at,
         "field_id": field.id,
+        "frame": "wpilib",
         "clock": clock.to_json(),
         "camera_check": camera_check,
         "homography": homography.effective.tolist() if homography.is_calibrated() else None,

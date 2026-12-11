@@ -3,10 +3,17 @@ homography.py — interactive 10-point field homography and pixel -> field mappi
 =================================================================================
 A scout clicks 10 landmarks on one broadcast frame (the guardrail corners,
 the centre line ends and the two hub lines' ends; the prompts in POINT_NAMES
-give the order). The matrix maps pixels to 2026 field metres (blue wall at
-X = 0, near guardrail at Y = 0) and is saved to config/homography_<event>.json
-for every match of that event. Older files saved for 16.54 x 8.21 are
-rescaled on load.
+give the order). The matrix maps pixels to 2026 field metres in the field
+file's frame, which is WPILib's and robot_gym's: blue wall at X = 0, Y = 0 on
+the right of a blue driver looking at red. The clicks put the red wall on the
+video's left, which means the camera stands on the high-Y side: the near
+guardrail is Y = 8.069. (Confirmed from the hub AprilTags the broadcast sees,
+which face +Y: scripts/check_frame.py.) Saved to config/homography_<event>.json
+for every match of that event.
+
+Older files are fixed on load: those saved for 16.54 x 8.21 are rescaled, and
+those without "frame": "wpilib" (saved with the near guardrail at Y = 0 before
+2026-12-11) are mirrored in Y.
 """
 
 import json
@@ -27,13 +34,19 @@ BLUE_LINE_X = 4.6256     # hub centre lines (the clicked tape lines)
 RED_LINE_X = FIELD_LENGTH_M - BLUE_LINE_X
 RANSAC_THRESH_M = 0.15   # reprojection error allowed per clicked point (metres)
 ROBOT_HALF_DEPTH_M = 0.45  # bumper edge to robot centre (robots are ~0.9 m with bumpers)
+FRAME = "wpilib"           # saved with every calibration; files without it are mirrored on load
+
+
+def legacy_to_wpilib(M: np.ndarray, width: float = FIELD_WIDTH_M) -> np.ndarray:
+    """A pixel -> field matrix saved with the near guardrail at Y = 0 -> the field file's frame."""
+    return np.array([[1.0, 0.0, 0.0], [0.0, -1.0, width], [0.0, 0.0, 1.0]]) @ np.asarray(M, dtype=np.float64)
 
 # Target 10 points in real-world 2D field meters
 POINT_NAMES = [
     "1/10: Click TOP-LEFT Corner (Red Alliance Upper Edge in Video [Far Guardrail])",
     "2/10: Click BOTTOM-LEFT Corner (Red Alliance Lower Edge in Video [Near Guardrail])",
     "3/10: Click TOP-RIGHT Corner (Blue Alliance Upper Edge in Video [Far Guardrail])",
-    "4/10: Click BOTTOM-RIGHT Corner (Blue Alliance Lower Edge in Video [Near Guardrail — (0,0) Point])",
+    "4/10: Click BOTTOM-RIGHT Corner (Blue Alliance Lower Edge in Video [Near Guardrail])",
     "5/10: Click UPPER Center White Line Intersection",
     "6/10: Click BOTTOM Center White Line Intersection",
     "7/10: Click UPPER Blue Tape Line (Right Side Upper in Video)",
@@ -42,17 +55,18 @@ POINT_NAMES = [
     "10/10: Click BOTTOM Red Tape Line (Left Side Lower in Video)",
 ]
 
+# far guardrail (video top) = Y 0, near guardrail (video bottom) = Y FIELD_WIDTH_M
 DEFAULT_REAL_POINTS = np.array([
-    [FIELD_LENGTH_M, FIELD_WIDTH_M],        # 1. Video Top-Left (Red Wall Far Guardrail)
-    [FIELD_LENGTH_M, 0.0],                   # 2. Video Bottom-Left (Red Wall Near Guardrail)
-    [0.0, FIELD_WIDTH_M],                    # 3. Video Top-Right (Blue Wall Far Guardrail)
-    [0.0, 0.0],                              # 4. Video Bottom-Right (Blue Wall Near Guardrail — (0,0))
-    [FIELD_LENGTH_M / 2.0, FIELD_WIDTH_M],   # 5. Upper Center Line
-    [FIELD_LENGTH_M / 2.0, 0.0],             # 6. Bottom Center Line
-    [BLUE_LINE_X, FIELD_WIDTH_M],            # 7. Upper Blue Line
-    [BLUE_LINE_X, 0.0],                      # 8. Bottom Blue Line
-    [RED_LINE_X, FIELD_WIDTH_M],             # 9. Upper Red Line
-    [RED_LINE_X, 0.0],                       # 10. Bottom Red Line
+    [FIELD_LENGTH_M, 0.0],                   # 1. Video Top-Left (Red Wall Far Guardrail)
+    [FIELD_LENGTH_M, FIELD_WIDTH_M],         # 2. Video Bottom-Left (Red Wall Near Guardrail)
+    [0.0, 0.0],                              # 3. Video Top-Right (Blue Wall Far Guardrail, (0, 0))
+    [0.0, FIELD_WIDTH_M],                    # 4. Video Bottom-Right (Blue Wall Near Guardrail)
+    [FIELD_LENGTH_M / 2.0, 0.0],             # 5. Upper Center Line
+    [FIELD_LENGTH_M / 2.0, FIELD_WIDTH_M],   # 6. Bottom Center Line
+    [BLUE_LINE_X, 0.0],                      # 7. Upper Blue Line
+    [BLUE_LINE_X, FIELD_WIDTH_M],            # 8. Bottom Blue Line
+    [RED_LINE_X, 0.0],                       # 9. Upper Red Line
+    [RED_LINE_X, FIELD_WIDTH_M],             # 10. Bottom Red Line
 ], dtype=np.float32)
 
 
@@ -65,17 +79,12 @@ class HomographyEngine:
         self.field_width = field_width
         self.config_path = CONFIG_DIR / f"homography_{self.event_key}.json"
         self.matrix: Optional[np.ndarray] = None
+        L, W = self.field_length, self.field_width    # video top = far = Y 0, video bottom = near = Y W
         self.real_points = np.array([
-            [self.field_length, self.field_width],
-            [self.field_length, 0.0],
-            [0.0, self.field_width],
-            [0.0, 0.0],
-            [self.field_length / 2.0, self.field_width],
-            [self.field_length / 2.0, 0.0],
-            [BLUE_LINE_X, self.field_width],
-            [BLUE_LINE_X, 0.0],
-            [RED_LINE_X, self.field_width],
-            [RED_LINE_X, 0.0],
+            [L, 0.0], [L, W], [0.0, 0.0], [0.0, W],
+            [L / 2.0, 0.0], [L / 2.0, W],
+            [BLUE_LINE_X, 0.0], [BLUE_LINE_X, W],
+            [RED_LINE_X, 0.0], [RED_LINE_X, W],
         ], dtype=np.float32)
 
         # Attempt auto-loading existing config
@@ -92,6 +101,7 @@ class HomographyEngine:
             "event_key": self.event_key,
             "field_length_m": self.field_length,
             "field_width_m": self.field_width,
+            "frame": FRAME,
             "matrix": self.matrix.tolist()
         }
         with open(self.config_path, "w") as f:
@@ -113,6 +123,9 @@ class HomographyEngine:
                     scale = np.diag([self.field_length / old_l, self.field_width / old_w, 1.0])
                     self.matrix = scale @ self.matrix
                     print(f"[HOMOGRAPHY] Rescaled {old_l} x {old_w} calibration to {self.field_length} x {self.field_width}")
+                if data.get("frame") != FRAME:
+                    self.matrix = legacy_to_wpilib(self.matrix, self.field_width)
+                    print("[HOMOGRAPHY] Older calibration (near guardrail at Y = 0): mirrored to the field file's frame")
                 print(f"[HOMOGRAPHY] Loaded saved matrix for event '{self.event_key}' from {self.config_path.name}")
                 return True
             except Exception as e:

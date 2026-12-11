@@ -1,8 +1,10 @@
 # Telemetry formats
 
-All positions are in metres on the 2026 field (`config/fields/2026-welded.json`, 16.541 × 8.069; it's the same file Ordinate 2D's `robot_gym` uses):
+All positions are in metres on the 2026 field (`config/fields/2026-welded.json`, 16.541 × 8.069; it's the same file Ordinate 2D's `robot_gym` uses), **in that file's frame** (WPILib's), marked `"frame": "wpilib"`:
 - the blue alliance wall is at x = 0;
-- the near guardrail (the camera side) is at y = 0.
+- y = 0 is on the right of a blue driver looking at red. The broadcast camera stands on the high-y side, so the near guardrail is y = 8.069.
+
+**Before 2026-12-11** the near guardrail was y = 0, so files without `"frame": "wpilib"` are mirrored in y. `telemetry_clean.py` converts an old raw file when it re-cleans it, and `scripts/check_frame.py` checks a camera's side from the AprilTags it sees. Zones, lanes, crossings and hub distances are symmetric in y, so they didn't change.
 
 Times are **match seconds**:
 - AUTO is 0–20;
@@ -91,3 +93,40 @@ The schema 1 fields are unchanged in name, so the web app's `cvTelemetryAdapter`
 - `red_fuel` / `blue_fuel` are the counters beside each alliance's flag: **FUEL scored**. They equal the score in AUTO; later the score runs above them by the non-FUEL points (the tower, fouls). Scores and counters only rise, so a reading that breaks that is a misread and is dropped.
 - `*_active` is the yellow arrow by the counter: that alliance's hub is active.
 - `shots.per_team.fuel_est` is **an estimate**. Each counter rise is shared among the alliance's robots that were within 7 m of their own hub and at 1.5 m/s or slower in the 3.0–0.3 s before it. A rise with no such robot stays `unattributed`. A robot parked near its hub gets an equal share whether or not it shoots.
+
+## `scout_<key>.json`: "ordinate2d-scout" v1 (P3, for Ordinate 2D)
+
+`python src/export_scout.py outputs/<key>/telemetry_<key>.json` writes it. Ordinate 2D's Field tab draws it ("Match replay"), and `robot_gym` plays its robots as ghosts (`python -m robot_gym.game.play --scout scout.json --red ghost,ghost,ghost`).
+
+```text
+format "ordinate2d-scout", version 1, field, frame "wpilib", dt 0.1,
+match_key, event_key, time_base, source {tool, telemetry_version, processed_at, clock, camera_check, shots_method},
+teams [{team, alliance, quality {...}, profile {...}, role {role, why}, drive {maxSpeed, maxAccel}}],
+frames [{t, p, a [blue, red], s [blue, red], f [blue, red],
+         r [per team in teams' order: [x, y, course, q] | null]}],     # 10 Hz, 0-163 s
+events [{t, kind "fuel", alliance, delta, credit {team: FUEL}}],
+result {blue, red, blue_fuel, red_fuel}
+```
+
+- `p` is `robot_gym`'s period: `auto`, `pause`, `transition`, `shift1`…`shift4`, `endgame`.
+- `a`, `s` and `f` are the hub lights, the scores and the FUEL counters from the broadcast.
+- `course` is in radians, or null below 0.3 m/s.
+- `q` is the identity source: 0 OCR, 1 slot, 2 pigeonhole, 3 second camera.
+- `null` means no sample within 0.05 s.
+- `profile` (`src/scout_profile.py`):
+  - `top_speed_mps` (p95) and `accel_mps2` (p95);
+  - `moving_pct`;
+  - `zone_pct` {own, neutral, opp}, also while its own hub was active;
+  - `opp_zone_pct_their_hub_active` and `opp_zone_pct_their_hub_inactive`;
+  - `routes` {trench, bump, other} past the hub lines;
+  - `cycles` (back home after 2 s or more out) and `cycle_sec_median`;
+  - `fuel_est`, `fuel_share`, `shooting_spot_m` and `shooting_distance_m`.
+- `role` uses `robot_gym`'s names, by written rules (`classify`):
+  - idle below 25 % moving;
+  - stealer: 20 % or more in the opponent's zone while their hub is off;
+  - defender: the same while their hub is on;
+  - passer: 55 % or more in the neutral zone and under 20 % of its alliance's FUEL;
+  - otherwise cycler.
+
+  The thresholds are a first guess, to be tuned on hand-labelled matches.
+- `drive` holds the twin's `maxSpeed` and `maxAccel` as measured. `robot_gym` adds a 25 % margin for a ghost.

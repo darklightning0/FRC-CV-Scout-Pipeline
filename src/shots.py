@@ -12,7 +12,13 @@ shortly before it:
   * during WINDOW before t (flight time plus the counter's delay).
 
 Several robots in that state share the rise by how much of the window each
-spent in it. A rise with no robot in that state stays "unattributed" rather
+spent in it. A robot has to have FUEL to shoot: it starts loaded (the
+preload) and stays loaded while it keeps shooting (credits less than
+BURST_GAP apart); after a longer pause it must have been RELOAD_M or more
+from where it last scored for RELOAD_SEC (out collecting) before it is
+credited again. It
+starts with PRELOAD at most, and is credited HOPPER at most between reloads (a robot parked all match is not credited for its partners'
+FUEL). A rise with no robot in that state stays "unattributed" rather
 than being guessed (a robot the camera lost, or a shot from further out).
 Pure functions, tested in tests/test_shots.py.
 """
@@ -27,6 +33,11 @@ WINDOW = (-3.0, -0.3)       # seconds relative to the counter rise
 RANGE_M = 7.0
 MAX_SPEED = 1.5
 SAMPLE_DT = 0.1             # resample tracks to 10 Hz
+BURST_GAP = 4.0             # s between credits that still count as one burst of shooting
+RELOAD_M = 1.0              # how far from where it last scored a robot must go to have FUEL again
+RELOAD_SEC = 2.0            # ... and for how long (a short blip is a tracking mistake, not a trip)
+PRELOAD = 8                 # FUEL a robot may start with (game manual)
+HOPPER = 50                 # the most one robot is credited between reloads (a generous hopper)
 
 
 def hub_centres(field) -> dict:
@@ -51,6 +62,27 @@ def attribute(events: list[dict], teams: dict, alliance_of: dict, field) -> dict
     tracks = {team: _resample(sorted(recs, key=lambda r: r["time_sec"]))
               for team, recs in teams.items()}
     n_window = int(round((WINDOW[1] - WINDOW[0]) / SAMPLE_DT))
+    last_credit = {}            # team -> (time, path length then)
+    used = defaultdict(float)   # credited since the last reload
+    cap = defaultdict(lambda: float(PRELOAD))
+
+    def pos_at(team, t_now):
+        tt, xx, yy, _ = tracks[team]
+        k = int(np.clip(np.searchsorted(tt, t_now), 0, len(tt) - 1))
+        return xx[k], yy[k]
+
+    def went_out(team, t0, t1, p0):
+        tt, xx, yy, _ = tracks[team]
+        m = (tt > t0) & (tt <= t1)
+        return int((np.hypot(xx[m] - p0[0], yy[m] - p0[1]) >= RELOAD_M).sum()) * SAMPLE_DT >= RELOAD_SEC
+
+    def loaded(team, t_now):
+        if team not in last_credit:
+            return used[team] < cap[team]
+        t0, p0 = last_credit[team]
+        if went_out(team, t0, t_now, p0):               # it went somewhere: it could have collected
+            used[team], cap[team] = 0.0, float(HOPPER)
+        return used[team] < cap[team] and (t_now - t0 <= BURST_GAP or used[team] == 0.0)
     credit = defaultdict(float)
     spots = defaultdict(list)
     shot_events = []
@@ -60,7 +92,7 @@ def attribute(events: list[dict], teams: dict, alliance_of: dict, field) -> dict
         hx, hy = hubs[a]
         weights = {}
         for team, (t, x, y, s) in tracks.items():
-            if alliance_of.get(team) != a or len(t) == 0:
+            if alliance_of.get(team) != a or len(t) == 0 or not loaded(team, ev["t"]):
                 continue
             m = (t >= ev["t"] + WINDOW[0]) & (t <= ev["t"] + WINDOW[1])
             shooting = m & (np.hypot(x - hx, y - hy) <= RANGE_M) & (s <= MAX_SPEED)
@@ -73,9 +105,14 @@ def attribute(events: list[dict], teams: dict, alliance_of: dict, field) -> dict
             unattributed[a] += ev["delta"]
             shot_events.append({**ev, "credit": {}})
             continue
-        share = {team: ev["delta"] * w / total for team, w in weights.items()}
+        share = {team: min(ev["delta"] * w / total, cap[team] - used[team]) for team, w in weights.items()}
         for team, c in share.items():
             credit[team] += c
+            used[team] += c
+            last_credit[team] = (ev["t"], pos_at(team, ev["t"]))
+        left = ev["delta"] - sum(share.values())
+        if left > 1e-6:
+            unattributed[a] += left
         shot_events.append({**ev, "credit": {k: round(v, 2) for k, v in share.items()}})
 
     per_team = {}
@@ -92,9 +129,10 @@ def attribute(events: list[dict], teams: dict, alliance_of: dict, field) -> dict
         }
     totals = {a: sum(e["delta"] for e in events if e["alliance"] == a) for a in ("red", "blue")}
     return {
-        "method": {"window_s": list(WINDOW), "range_m": RANGE_M, "max_speed_mps": MAX_SPEED},
+        "method": {"window_s": list(WINDOW), "range_m": RANGE_M, "max_speed_mps": MAX_SPEED,
+                   "burst_gap_s": BURST_GAP, "reload_m": RELOAD_M, "reload_s": RELOAD_SEC, "preload": PRELOAD, "hopper": HOPPER},
         "per_team": per_team,
         "fuel_total": totals,
-        "unattributed": dict(unattributed),
+        "unattributed": {k: round(v, 1) for k, v in unattributed.items() if v > 0.05},
         "events": shot_events,
     }

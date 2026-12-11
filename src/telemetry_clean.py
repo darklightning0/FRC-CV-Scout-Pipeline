@@ -493,6 +493,25 @@ def reproject(records: list[dict], M, mode: str) -> list[dict]:
     return out
 
 
+def legacy_raw_to_wpilib(raw: dict) -> dict:
+    """A raw file written before 2026-12-11 (near guardrail at y = 0) -> the field file's frame (y mirrored)."""
+    if raw.get("frame") == "wpilib":
+        return raw
+    h = float((raw.get("field_dimensions_m") or {}).get("width") or 8.069)
+    R = np.array([[1.0, 0, 0], [0, -1.0, h], [0, 0, 1.0]])
+    for r in raw.get("records", []):
+        r["y_m"] = round(h - r["y_m"], 3)
+    if raw.get("homography"):
+        raw["homography"] = (R @ np.array(raw["homography"])).tolist()
+    cfg = raw.get("view2_config")
+    if cfg and cfg.get("frame") != "wpilib":
+        for half in cfg["halves"]:
+            half["H"] = (R @ np.array(half["H"])).tolist()
+        cfg["frame"] = "wpilib"
+    raw["frame"] = "wpilib"
+    return raw
+
+
 def reclean_file(raw_path: Path, out_path: Optional[Path] = None,
                  ground: Optional[str] = None) -> Path:
     """Rebuild telemetry_<key>.json from raw_tracks_<key>.json without inference.
@@ -500,7 +519,7 @@ def reclean_file(raw_path: Path, out_path: Optional[Path] = None,
     ground: recompute positions from the saved boxes ("ground" or "body70");
     None keeps the positions the run wrote.
     """
-    raw = json.loads(Path(raw_path).read_text())
+    raw = legacy_raw_to_wpilib(json.loads(Path(raw_path).read_text()))
     if ground and ground != raw.get("ground_mode") and raw.get("homography"):
         raw["records"] = reproject(raw["records"], np.array(raw["homography"]), ground)
         raw["ground_mode"] = ground
@@ -548,6 +567,7 @@ def build_telemetry(meta: dict, teams: dict, quality: dict, report: dict,
         "blue_teams": meta.get("blue_teams", []),
         "processed_at": meta.get("processed_at"),
         "field_id": field.id,
+        "frame": "wpilib",          # the field file's frame (robot_gym's); see homography.py
         "field_dimensions_m": {"length": field.w, "width": field.h},
         "time_base": "match" if clock.source == "scoreboard" else "video",
         "ground_mode": meta.get("ground_mode"),

@@ -44,18 +44,26 @@ MAX_MAIN_OVERLAP = 0.2   # share of a tracklet's span where the team was in the 
 REACH_SLACK_M = 1.5
 
 
-def load_view2(path) -> Optional[dict]:
+FRAME = "wpilib"   # as homography.FRAME; configs without it (before 2026-12-11) are mirrored in y on load
+
+
+def load_view2(path, field_width: float = 8.069) -> Optional[dict]:
     p = Path(path)
     if not p.exists():
         return None
     cfg = json.loads(p.read_text())
+    legacy = cfg.get("frame") != FRAME
+    R = np.array([[1.0, 0, 0], [0, -1.0, field_width], [0, 0, 1.0]])
     for h in cfg["halves"]:
         h["H"] = np.array(h["H"], dtype=float)
+        if legacy:
+            h["H"] = R @ h["H"]
+    cfg["frame"] = FRAME
     return cfg
 
 
 def save_view2(path, cfg: dict) -> None:
-    out = {**cfg, "halves": [{**h, "H": np.asarray(h["H"]).tolist()} for h in cfg["halves"]]}
+    out = {**cfg, "frame": FRAME, "halves": [{**h, "H": np.asarray(h["H"]).tolist()} for h in cfg["halves"]]}
     Path(path).write_text(json.dumps(out, indent=1))
 
 

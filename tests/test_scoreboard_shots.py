@@ -61,8 +61,9 @@ def test_shots_go_to_robots_near_their_hub_and_still():
           {"t": 20.0, "alliance": "red", "delta": 2}]
     r = shots.attribute(ev, teams, alliance, f)
     p = r["per_team"]
-    assert p["11300"]["fuel_est"] == pytest.approx(4 + 3, abs=0.2)   # all of the first, half the second
-    assert p["8169"]["fuel_est"] == pytest.approx(3, abs=0.2)
+    # 11300 scores the first; it never moves, so after the pause it has nothing left: the second is 8169's
+    assert p["11300"]["fuel_est"] == pytest.approx(4, abs=0.2)
+    assert p["8169"]["fuel_est"] == pytest.approx(6, abs=0.2)
     assert p["9079"]["fuel_est"] == 0
     assert p["9427"]["fuel_est"] == 2
     assert r["unattributed"] == {}
@@ -82,3 +83,30 @@ def test_a_blank_first_reading_does_not_lose_the_first_fuel():
                 {"t": 1.0, "red_fuel": 3, "blue_fuel": 0}]
     tl = sb.build_timeline(readings, lambda v: v)
     assert sum(e["delta"] for e in sb.fuel_events(tl)) == 3
+
+
+def test_a_robot_keeps_shooting_in_a_burst_and_reloads_after_driving():
+    f = tc.load_field()
+    hx, hy = f.hub_x[0], f.h / 2
+    # parked 3 m from the blue hub until t = 30, drives a loop of ~8 m to t = 40, parks again
+    recs = []
+    for t in np.arange(0, 60, 1 / 60):
+        if 30 <= t < 40:
+            a = (t - 30) / 10 * 2 * np.pi
+            x, y, sp = hx + 3 + 1.3 * np.sin(a), hy + 1.3 * (1 - np.cos(a)), 0.9
+        else:
+            x, y, sp = hx + 3, hy, 0.1
+        recs.append({"time_sec": t, "x_m": x, "y_m": y, "speed_mps": sp})
+    ev = [{"t": t, "alliance": "blue", "delta": 1} for t in (5, 7, 9, 20, 50)]
+    r = shots.attribute(ev, {"9079": recs}, {"9079": "blue"}, f)
+    got = [e["credit"].get("9079", 0) for e in r["events"]]
+    assert got == [1, 1, 1, 0, 1]          # a burst, then empty, then reloaded by the drive
+
+
+def test_a_robot_that_never_moves_is_credited_its_preload_at_most():
+    f = tc.load_field()
+    parked = _track(f.hub_x[0] + 2.5, f.h / 2 + 1.0, speed=0.05)
+    ev = [{"t": 3.0 + 1.5 * k, "alliance": "blue", "delta": 2} for k in range(30)]      # a steady stream, 60 FUEL
+    r = shots.attribute(ev, {"9079": parked}, {"9079": "blue"}, f)
+    assert r["per_team"]["9079"]["fuel_est"] == shots.PRELOAD
+    assert r["unattributed"] == {"blue": 60 - shots.PRELOAD}

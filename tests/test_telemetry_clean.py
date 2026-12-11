@@ -2,6 +2,7 @@ import math
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -213,3 +214,17 @@ def test_ground_point_is_nearer_the_camera_than_the_body_point():
     assert by == pytest.approx(2.3) and gx == pytest.approx(5.5)
     recs = tc.reproject([{"x_m": 0, "y_m": 0, "box": box}, {"x_m": 1, "y_m": 1}], M, "body70")
     assert recs[0]["y_m"] == pytest.approx(2.3) and recs[1]["x_m"] == 1
+
+
+def test_older_calibrations_and_raw_files_are_mirrored_to_the_field_frame():
+    import homography as hg
+    M = np.array([[0.01, 0.0, 0.0], [0.0, 0.01, 0.0], [0.0, 0.0, 1.0]])    # pixel/100 = old metres (near at y 0)
+    N = hg.legacy_to_wpilib(M)
+    x, y = hg.px_to_field(N, 300, 100)
+    assert abs(x - 3.0) < 1e-6 and abs(y - (hg.FIELD_WIDTH_M - 1.0)) < 1e-6
+    raw = {"records": [{"frame": 0, "x_m": 3.0, "y_m": 1.0}], "homography": M.tolist(),
+           "view2_config": {"halves": [{"H": M.tolist()}]}}
+    out = tc.legacy_raw_to_wpilib(raw)
+    assert out["frame"] == "wpilib" and abs(out["records"][0]["y_m"] - 7.069) < 1e-6
+    assert np.allclose(out["homography"], N) and np.allclose(out["view2_config"]["halves"][0]["H"], N)
+    assert tc.legacy_raw_to_wpilib(out)["records"][0]["y_m"] == out["records"][0]["y_m"]    # only once

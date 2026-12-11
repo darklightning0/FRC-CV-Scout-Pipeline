@@ -163,6 +163,17 @@ New Match Strategy UI: enable **CV trails** on Field Strategy; stacked 3-color h
          --telemetry outputs/<key>/telemetry_<key>.json --overlay frame.png
      ```
   4. check `view2_overlay.jpg`: the hubs, bumps and towers should sit on the real ones.
+- **For Ordinate 2D (since P3).**
+  - The scout file for the Field tab and `robot_gym` ghosts:
+    ```bash
+    python src/export_scout.py outputs/<key>/telemetry_<key>.json
+    ```
+    It also prints each robot's measured profile and role.
+  - **Camera side:** positions are in the field file's frame, and the broadcast camera stands on the high-y side. For a new venue, check it:
+    ```bash
+    python scripts/check_frame.py <video> --event <event>
+    ```
+    It should say AGREES.
 - **Tests:** `python -m pytest tests`.
 - **Further reading:** the format is in `docs/TELEMETRY_FORMAT.md`, and why it changed is in `docs/REVIEW-2026-12-10.md`.
 

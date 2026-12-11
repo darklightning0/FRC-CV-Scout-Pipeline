@@ -4,7 +4,9 @@
 A robot's centre is at least ~0.35 m from a guardrail (half its width with
 bumpers) and never inside the hub or a trench leg. The share of samples that
 break this, and how far the extremes reach, compare ground-point methods and
-calibrations. Near side = y < 4 (camera side), far side = y > 4.
+calibrations. "depth" is the distance from the near (camera-side) guardrail:
+y = 8.069 is the near side in the field file's frame (telemetry "frame":
+"wpilib", since 2026-12-11); older files had the near side at y = 0.
 
     python scripts/telemetry_report.py ... (noise)   vs   this (position)
     python scripts/ground_check.py a.json b.json ...
@@ -32,8 +34,9 @@ def check(path: Path) -> dict:
     for e in solids:
         inside |= ((xs > e["x0"] + SHRINK) & (xs < e["x1"] - SHRINK) &
                    (ys > e["y0"] + SHRINK) & (ys < e["y1"] - SHRINK))
-    near_wall = ys < HALF
-    far_wall = ys > H - HALF
+    depth = H - ys if d.get("frame") == "wpilib" else ys     # metres from the camera-side guardrail
+    near_wall = depth < HALF
+    far_wall = depth > H - HALF
     end_wall = (xs < HALF) | (xs > W - HALF)
     return {
         "file": str(path.parent.name) + "/" + path.name,
@@ -43,8 +46,8 @@ def check(path: Path) -> dict:
         "past_near_wall_pct": round(100 * near_wall.mean(), 2),
         "past_far_wall_pct": round(100 * far_wall.mean(), 2),
         "past_end_wall_pct": round(100 * end_wall.mean(), 2),
-        "y_p0.5": round(float(np.percentile(ys, 0.5)), 2),
-        "y_p99.5": round(float(np.percentile(ys, 99.5)), 2),
+        "depth_p0.5": round(float(np.percentile(depth, 0.5)), 2),
+        "depth_p99.5": round(float(np.percentile(depth, 99.5)), 2),
         "far_limit": round(H - HALF, 2),
     }
 

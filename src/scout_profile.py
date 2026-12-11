@@ -1,0 +1,174 @@
+"""
+scout_profile.py — what a real robot did in a match, and which role that looks like.
+
+From one team's clean telemetry (telemetry_clean.py, the field file's frame)
+and the scoreboard timeline (scoreboard.py):
+
+  profile   top speed and acceleration (the twin's maxSpeed / maxAccel),
+            how much it moves, time per zone (its own alliance zone, the
+            neutral zone, the opponent's) split by whether its own hub was
+            active, its route past the hubs (trench or bump), its cycles
+            (back home after a trip out) and its scoring (shots.py);
+  role      robot_gym's roles: cycler, passer, stealer, defender, idle, by
+            written rules on that profile (classify), with the reason.
+
+The rules are a first, hand-written classifier: thresholds are named below
+and should be tuned on hand-labelled matches (the ground-truth step).
+Pure functions, tested in tests/test_scout.py.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Optional
+
+import numpy as np
+
+STILL_MPS = 0.15
+TOP_SPEED_PCT = 95
+ACCEL_PCT = 95
+MIN_TRIP_SEC = 2.0            # a trip out must last this long to count as a cycle
+
+# classify(): the thresholds
+IDLE_MOVING_PCT = 25.0
+STEAL_PCT = 20.0              # time in the opponent's zone while their hub is inactive
+DEFEND_PCT = 20.0             # time in the opponent's zone (or at their lanes) while their hub is active
+PASSER_NEUTRAL_PCT = 55.0
+SCORER_FUEL_SHARE = 0.2       # share of its alliance's FUEL (estimate)
+
+
+def _zone(field, alliance: str, x: float) -> str:
+    z = field.zone(x)
+    if z == "neutral":
+        return "neutral"
+    return "own" if z == alliance else "opp"
+
+
+def _active_at(timeline: Optional[dict], alliance: str):
+    """match time -> was that alliance's hub active (from the scoreboard arrows)."""
+    if not timeline or not timeline.get("t"):
+        return lambda t: True
+    ts = np.array(timeline["t"])
+    act = timeline[f"{alliance}_active"]
+
+    def f(t):
+        i = int(np.clip(np.searchsorted(ts, t), 0, len(ts) - 1))
+        return bool(act[i])
+    return f
+
+
+def profile(records: list[dict], alliance: str, field, timeline: Optional[dict] = None,
+            shots: Optional[dict] = None, alliance_fuel: Optional[int] = None) -> dict:
+    """records: one team's clean samples (time_sec, x_m, y_m, speed_mps, vx_mps, vy_mps, seg)."""
+    if not records:
+        return {"samples": 0}
+    recs = sorted(records, key=lambda r: r["time_sec"])
+    t = np.array([r["time_sec"] for r in recs])
+    x = np.array([r["x_m"] for r in recs])
+    y = np.array([r["y_m"] for r in recs])
+    s = np.array([r["speed_mps"] for r in recs])
+    vx = np.array([r.get("vx_mps", 0.0) for r in recs])
+    vy = np.array([r.get("vy_mps", 0.0) for r in recs])
+    seg = np.array([r.get("seg", 0) for r in recs])
+    dt = np.diff(t, append=t[-1])
+    dt[np.diff(seg, append=seg[-1]) != 0] = 0.0
+    dt = np.clip(dt, 0, 0.5)                      # a gap is not time spent anywhere
+    total = float(dt.sum()) or 1.0
+
+    # acceleration: change of the fitted velocity over >= 0.1 s inside a segment
+    acc = []
+    j = 0
+    for i in range(len(t)):
+        while j < len(t) and (t[j] - t[i] < 0.1):
+            j += 1
+        if j < len(t) and seg[j] == seg[i] and t[j] - t[i] <= 0.3:
+            acc.append(math.hypot(vx[j] - vx[i], vy[j] - vy[i]) / (t[j] - t[i]))
+    moving = s > STILL_MPS
+
+    own_active = _active_at(timeline, alliance)
+    them = "red" if alliance == "blue" else "blue"
+    their_active = _active_at(timeline, them)
+    zones = [_zone(field, alliance, xi) for xi in x]
+    zt = {"own": 0.0, "neutral": 0.0, "opp": 0.0}
+    zt_on = {"own": 0.0, "neutral": 0.0, "opp": 0.0}       # while its own hub is active
+    opp_their_on = opp_their_off = 0.0
+    on_time = 0.0
+    for zi, ti, di in zip(zones, t, dt):
+        zt[zi] += di
+        if own_active(ti):
+            zt_on[zi] += di
+            on_time += di
+        if zi == "opp":
+            if their_active(ti):
+                opp_their_on += di
+            else:
+                opp_their_off += di
+
+    # routes past the hub lines (blue's hub line and red's)
+    routes = {"trench": 0, "bump": 0, "other": 0}
+    for hx in field.hub_x:
+        side = np.sign(x - hx)
+        for i in range(1, len(x)):
+            if seg[i] == seg[i - 1] and side[i] != side[i - 1] and side[i] != 0 and side[i - 1] != 0:
+                routes[field.lane((y[i] + y[i - 1]) / 2)] += 1
+
+    # cycles: back in its own zone after at least MIN_TRIP_SEC out of it
+    returns = []
+    out_since = None
+    for zi, ti in zip(zones, t):
+        if zi != "own" and out_since is None:
+            out_since = ti
+        elif zi == "own" and out_since is not None:
+            if ti - out_since >= MIN_TRIP_SEC:
+                returns.append(ti)
+            out_since = None
+    cycle_times = np.diff(returns) if len(returns) > 1 else np.array([])
+
+    pct = lambda v, tot: round(100.0 * float(v) / float(tot), 1) if tot > 0 else 0.0
+    prof = {
+        "samples": len(recs),
+        "observed_sec": round(total, 1),
+        "top_speed_mps": round(float(np.percentile(s, TOP_SPEED_PCT)), 2),
+        "accel_mps2": round(float(np.percentile(acc, ACCEL_PCT)), 2) if acc else None,
+        "moving_pct": round(100.0 * float(moving.mean()), 1),
+        "zone_pct": {k: pct(v, total) for k, v in zt.items()},
+        "zone_pct_own_hub_active": {k: pct(v, on_time) for k, v in zt_on.items()},
+        "opp_zone_pct_their_hub_active": pct(opp_their_on, total),
+        "opp_zone_pct_their_hub_inactive": pct(opp_their_off, total),
+        "routes": routes,
+        "cycles": len(returns),
+        "cycle_sec_median": round(float(np.median(cycle_times)), 1) if len(cycle_times) else None,
+    }
+    if shots:
+        prof["fuel_est"] = shots.get("fuel_est")
+        prof["shooting_spot_m"] = shots.get("median_spot_m")
+        prof["shooting_distance_m"] = shots.get("median_distance_to_hub_m")
+        if alliance_fuel:
+            prof["fuel_share"] = round(float(shots.get("fuel_est") or 0) / alliance_fuel, 2)
+    return prof
+
+
+def classify(p: dict) -> dict:
+    """A role (robot_gym's names) from a profile, with the rule that decided it."""
+    if not p.get("samples"):
+        return {"role": "unknown", "why": "no data"}
+    if p["moving_pct"] < IDLE_MOVING_PCT:
+        return {"role": "idle", "why": f"moving only {p['moving_pct']} % of the time"}
+    if p["opp_zone_pct_their_hub_inactive"] >= STEAL_PCT:
+        return {"role": "stealer", "why": f"{p['opp_zone_pct_their_hub_inactive']} % in the opponent's zone while their hub was off"}
+    if p["opp_zone_pct_their_hub_active"] >= DEFEND_PCT:
+        return {"role": "defender", "why": f"{p['opp_zone_pct_their_hub_active']} % in the opponent's zone while their hub was on"}
+    share = p.get("fuel_share")
+    if p["zone_pct"]["neutral"] >= PASSER_NEUTRAL_PCT and (share is None or share < SCORER_FUEL_SHARE):
+        return {"role": "passer", "why": f"{p['zone_pct']['neutral']} % in the neutral zone, FUEL share {share}"}
+    return {"role": "cycler", "why": f"{p['cycles']} trips home, FUEL share {share}"}
+
+
+def twin_drive(p: dict) -> dict:
+    """The twin's drive numbers this robot showed (robot_gym profiles' "drive")."""
+    out = {}
+    if p.get("top_speed_mps"):
+        out["maxSpeed"] = p["top_speed_mps"]
+    if p.get("accel_mps2"):
+        out["maxAccel"] = p["accel_mps2"]
+    return out
