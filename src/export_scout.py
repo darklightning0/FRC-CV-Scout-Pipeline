@@ -95,7 +95,8 @@ def _board_at(tl: dict):
     return at
 
 
-def build(tel: dict) -> dict:
+def build(tel: dict, shooters: dict | None = None) -> dict:
+    """shooters: {team: "turret" | "fixed"}, the team's own marks (--turret/--fixed): written as the team's "shooter"."""
     field = load_field(tel.get("field_id", DEFAULT_FIELD_ID))
     if tel.get("frame") != "wpilib":
         raise ValueError("This telemetry has the old frame (near guardrail at y = 0): re-clean it first "
@@ -121,6 +122,8 @@ def build(tel: dict) -> dict:
         teams.append({"team": t, "alliance": a, "quality": tel.get("quality", {}).get(t, {}),
                       "profile": p, "role": role, "roles": {**primary_secondary(role["role"], windows), "timeline": windows},
                       "drive": twin_drive(p)})
+        if t in (shooters or {}):
+            teams[-1]["shooter"] = {"kind": shooters[t], "source": "marked"}
     samplers = [_sampler(sorted(tel["teams"][t], key=lambda r: r["time_sec"])) for t in order]
     board = _board_at(tl)
     frames = []
@@ -155,9 +158,13 @@ def main():
     ap = argparse.ArgumentParser(description="Clean telemetry -> ordinate2d-scout v1")
     ap.add_argument("telemetry")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--turret", default="", help="teams with a turret, comma separated (the team's own knowledge: a pit visit, a video)")
+    ap.add_argument("--fixed", default="", help="teams with a fixed shooter (it turns the whole robot to aim), comma separated")
     a = ap.parse_args()
+    marks = {t.strip(): "fixed" for t in a.fixed.split(",") if t.strip()}
+    marks.update({t.strip(): "turret" for t in a.turret.split(",") if t.strip()})
     tel = json.loads(Path(a.telemetry).read_text())
-    d = build(tel)
+    d = build(tel, marks)
     out = Path(a.out) if a.out else Path(a.telemetry).with_name(
         Path(a.telemetry).name.replace("telemetry_", "scout_"))
     out.write_text(json.dumps(d, separators=(",", ":")))
@@ -167,7 +174,7 @@ def main():
         p = tm["profile"]
         print(f"  {tm['team']} ({tm['alliance']}): {tm['role']['role']} ({tm['role']['why']}); "
               f"top {p.get('top_speed_mps')} m/s, accel {p.get('accel_mps2')} m/s2, zones {p.get('zone_pct')}, "
-              f"routes {p.get('routes')}, cycles {p.get('cycles')}")
+              f"routes {p.get('routes')}, cycles {p.get('cycles')}" + (f", {tm['shooter']['kind']}" if tm.get("shooter") else ""))
 
 
 if __name__ == "__main__":

@@ -80,6 +80,9 @@ def test_export_frames_teams_and_format():
     assert f[10]["r"][1][2] is None and f[10]["r"][0][3] == 0
     assert d["events"][0]["credit"] == {"9079": 6} and d["result"]["blue"] == 7
     json.dumps(d)                                                     # plain JSON
+    assert "shooter" not in d["teams"][0]
+    m = ex.build(tel, {"9427": "turret"})                             # the team's own mark (--turret 9427)
+    assert m["teams"][1]["shooter"] == {"kind": "turret", "source": "marked"} and "shooter" not in m["teams"][0]
 
 
 def test_old_frame_telemetry_is_refused():
