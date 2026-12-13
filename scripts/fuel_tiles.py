@@ -1,15 +1,17 @@
 """Cuts data/fuel_air's 1280 px frames into 640 px tiles (balls kept at full size), so the FUEL detector trains at 640 on this Mac
 (1280 px with ~130 balls a frame needed 34 GB and 48 s a step). Writes data/fuel_tiles and its fuel.yaml."""
+import sys
 from pathlib import Path
 import cv2
-src, dst, T = Path("data/fuel_air"), Path("data/fuel_tiles"), 640
+src, dst, T = Path(sys.argv[1] if len(sys.argv) > 1 else "data/fuel_air"), Path(sys.argv[2] if len(sys.argv) > 2 else "data/fuel_tiles"), 640
 for sp in ("train", "val"):
     (dst / "images" / sp).mkdir(parents=True, exist_ok=True); (dst / "labels" / sp).mkdir(parents=True, exist_ok=True)
     for f in sorted((src / "images" / sp).glob("*.jpg")):
         img = cv2.imread(str(f)); H, W = img.shape[:2]
         L = [list(map(float, l.split()))[1:] for l in open(src / "labels" / sp / (f.stem + ".txt"))]
-        for ty in sorted({0, max(0, H - T)}):
-            for tx in (0, (W - T) // 2, W - T):
+        nx, ny = -(-W // T), -(-H // T)   # tiles across and down, spread evenly (1280 x 720: 2 x 2 ... 1920 x 1080: 3 x 2)
+        for ty in sorted({round(i * (H - T) / max(1, ny - 1)) for i in range(ny)}):
+            for tx in sorted({round(i * (W - T) / max(1, nx - 1)) for i in range(nx)}):
                 out = []
                 for x, y, w, h in L:
                     cx, cy = x * W - tx, y * H - ty

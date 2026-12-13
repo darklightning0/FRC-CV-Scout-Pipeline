@@ -56,3 +56,5 @@ web/.env.local
 data/fuel_air/
 data/fuel_tiles/
 data/match_library_1080/
+data/fuel_air_1080/
+data/fuel_tiles_1080/
