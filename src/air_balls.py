@@ -333,7 +333,8 @@ def hub_entries(dets, cam, fld, fps, start, active=None):
                 seen = [a for j, a in active.items() if k - GRACE_S * fps <= j <= k and a is not None]
                 on = any(hub in a for a in seen) if seen else None
             out.append({"t": round(float(start + k / fps), 3), "hub": hub, "px": [round(float(v), 1) for v in tr[-1, 1:]],
-                        "n": len(tr), "active": on, "start_r": round(opening_dist(cam, fld, *tr[0, 1:])[hub], 2)})
+                        "n": len(tr), "active": on, "start_r": round(opening_dist(cam, fld, *tr[0, 1:])[hub], 2),
+                        "track": [[round(float(start + q[0] / fps), 4), round(float(q[1]), 1), round(float(q[2]), 1)] for q in tr]})
     # one ball whose track broke: the short piece that also ends at the opening, within 0.1 s of a longer track's end there
     keep = []
     for e in sorted(out, key=lambda e: -e["n"]):

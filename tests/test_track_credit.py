@@ -1,0 +1,42 @@
+"""track_credit: a ball traced back to the robot it came from."""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import track_credit as T  # noqa: E402
+
+
+class FlatCam:
+    """A camera that puts field (x, y, z) at pixel (100 x, 500 - 50 y - 100 z)."""
+    def project(self, X):
+        X = np.atleast_2d(X)
+        return np.c_[100 * X[:, 0], 500 - 50 * X[:, 1] - 100 * X[:, 2]]
+
+
+def path(x, y):
+    t = np.arange(0.0, 10.0, 0.1)
+    return (t, np.full_like(t, x), np.full_like(t, y))
+
+
+def test_ball_goes_to_the_robot_its_line_comes_from():
+    cam = FlatCam()
+    paths = {"A": path(2.0, 2.0), "B": path(8.0, 2.0)}
+    # a ball moving right at 300 px/s that reaches u = 500 at t = 5: back 1 s it was at u = 200, robot A (x 2 m -> u 200)
+    track = [[5.0 + i / 30, 500 + 10 * i, 300 + 5 * i] for i in range(4)]
+    team, d = T.credit({"track": track}, cam, paths, ["A", "B"])
+    assert team == "A" and d < 15
+
+
+def test_no_robot_close_leaves_the_ball_unknown():
+    cam = FlatCam()
+    paths = {"B": path(8.0, 2.0)}
+    track = [[5.0 + i / 30, 500 + 10 * i, 300] for i in range(4)]
+    team, _ = T.credit({"track": track}, cam, paths, ["B"])
+    assert team is None
+
+
+def test_a_lost_robot_is_not_used():
+    t = np.array([0.0, 1.0])
+    assert T.screen_at(FlatCam(), (t, np.array([1.0, 1.0]), np.array([1.0, 1.0])), 0.5) is None   # samples 1 s apart: lost
