@@ -25,18 +25,27 @@ def test_ball_goes_to_the_robot_its_line_comes_from():
     paths = {"A": path(2.0, 2.0), "B": path(8.0, 2.0)}
     # a ball moving right at 300 px/s that reaches u = 500 at t = 5: back 1 s it was at u = 200, robot A (x 2 m -> u 200)
     track = [[5.0 + i / 30, 500 + 10 * i, 300 + 5 * i] for i in range(4)]
-    team, d = T.credit({"track": track}, cam, paths, ["A", "B"])
-    assert team == "A" and d < 15
+    share, d = T.credit({"track": track}, cam, paths, ["A", "B"])
+    assert share == {"A": 1.0} and d < 15
 
 
 def test_no_robot_close_leaves_the_ball_unknown():
     cam = FlatCam()
     paths = {"B": path(8.0, 2.0)}
     track = [[5.0 + i / 30, 500 + 10 * i, 300] for i in range(4)]
-    team, _ = T.credit({"track": track}, cam, paths, ["B"])
-    assert team is None
+    share, _ = T.credit({"track": track}, cam, paths, ["B"])
+    assert share == {}
 
 
 def test_a_lost_robot_is_not_used():
     t = np.array([0.0, 1.0])
     assert T.screen_at(FlatCam(), (t, np.array([1.0, 1.0]), np.array([1.0, 1.0])), 0.5) is None   # samples 1 s apart: lost
+
+
+def test_two_still_robots_in_one_column_share_the_ball():
+    cam = FlatCam()
+    # both at x 2 m (u 200), one nearer the camera: the line across the screen cannot tell them apart
+    paths = {"A": path(2.0, 1.0), "B": path(2.0, 6.0)}
+    track = [[5.0 + i / 30, 500 + 10 * i, 300 + 5 * i] for i in range(4)]
+    share, _ = T.credit({"track": track}, cam, paths, ["A", "B"])
+    assert share == {"A": 0.5, "B": 0.5}

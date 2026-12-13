@@ -10,9 +10,14 @@ compared (MODE "u"): a track's sideways motion is nearly steady, but its fall, f
 into the hub), runs away when extended a second back (median miss 192 px with both). The robot whose screen x the line passes within
 MAX_PX gets the ball; else it stays unknown.
 
-Checked against the hand marks (2026-12-14), the share of FUEL each robot gets compared with the marks' (per-team totals):
-Qualification 30 84 % (the guess, shots.py) -> 91 %, Final 1 81 % -> 86 %; rise by rise about the same as the guess (68 / 65 % against
-69 / 69 %).
+Checked against the hand marks (2026-12-14). About half the balls have two or more robots in the same screen column; sharing such a
+ball among those at shooting speed (TIE "share") was best of: the closest column, the slowest robot, sharing, a 3D launch fit, and
+dropping robots ahead of the ball.
+                         guess (shots.py)   closest column   share (default)
+  Qualification 30 totals      84 %             91 %             92 %
+  Final 1 totals               81 %             86 %             85 %
+  Qualification 30 per rise    69 %             68 %             78 %
+  Final 1 per rise             69 %             65 %             66 %
 
 Two splits:
   * match: each robot gets the alliance's final FUEL times its share of the credited balls;
@@ -35,10 +40,19 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import camera3d as C3  # noqa: E402
 
+FIT_M = 0.15        # m: the most a launch from the robot may miss the track's rays (rms)
+MIN_V, MAX_V = 3.0, 16.0  # m/s: a robot's launch speeds
+TIE_RATIO = 1.25    # robots that fit within 25 % of the best share the ball
+METHOD = "column"   # "column": the screen-x match (best); "3d": launch_fit, worse (a 3-5 point track fits a launch from almost any robot)
 SHOOTER_Z = 0.5     # m: where a robot's shot leaves it
 BACK_S = 1.5        # s: how far back a track is extended
 MAX_PX = 30.0       # the path must pass this close to the robot across the screen (30, 60, 100 tried: 30 best on the marks)
 STEP = 1 / 30
+TIE = "share"      # among robots in the same column: see credit()
+UNDER = False      # drop robots ahead of the ball (credit()); off: it made Final 1 worse (85 -> 81 %)
+UNDER_PX = 10.0    # a margin past the track's start
+MIN_SIDEWAYS = 15.0  # px a track must move across the screen for its direction to count
+SHOOT_MPS = 0.8    # shots.py's shooting speed
 MODE = "u"         # "u": only across the screen (a track's sideways motion is nearly steady; its fall is not, from a few points)
 
 
@@ -72,21 +86,107 @@ def backwards(track):
     return list(zip(ts, np.polyval(du, ts), np.polyval(dv, ts)))
 
 
-def credit(entry, cam, paths, teams):
-    """(team, distance px) of the robot the ball came from, or (None, best distance)."""
-    pts = backwards(entry["track"])
-    best = (None, math.inf)
+def speed_at(path, t):
+    tt, xx, yy = path
+    k = int(np.clip(np.searchsorted(tt, t), 1, len(tt) - 1))
+    return math.hypot(xx[k] - xx[k - 1], yy[k] - yy[k - 1]) / max(tt[k] - tt[k - 1], 1e-3)
+
+
+def skew(d):
+    return np.array([[0, -d[2], d[1]], [d[2], 0, -d[0]], [-d[1], d[0], 0]])
+
+
+def launch_fit(cam, track, R, tau):
+    """A ball launched from R (field, m) at time tau under gravity, through the rays of the track's points: the launch velocity that fits
+    best (linear least squares: a point on a ray is a linear condition on it) and the rms miss from the rays in metres."""
+    a = np.array(track, dtype=float)
+    M, b = [], []
+    g = np.array([0.0, 0.0, -9.81])
+    for t, u, v in a:
+        C, d = cam.ray(u, v)
+        S = skew(d)
+        dt = t - tau
+        M.append(S * dt)
+        b.append(-S @ (R - C + 0.5 * g * dt * dt))
+    M, b = np.vstack(M), np.concatenate(b)
+    vel, *_ = np.linalg.lstsq(M, b, rcond=None)
+    res = M @ vel - b
+    return vel, float(np.sqrt(np.mean(res ** 2) * 3))
+
+
+def credit_3d(entry, cam, paths, teams):
+    """{team: 1} for the robot a ball fits best as launched from (gravity, from its position at a shooter's height, a launch time up to
+    BACK_S before the track), with a robot's launch speed; {} when none fits within FIT_M. Second value: the best miss in m."""
+    a = np.array(entry["track"], dtype=float)
+    t0 = a[0, 0]
+    best = {}
     for team in teams:
         if team not in paths:
             continue
-        d = math.inf
+        tt, xx, yy = paths[team]
+        for tau in np.arange(t0 - 0.12, t0 - BACK_S, -STEP):
+            k = int(np.searchsorted(tt, tau))
+            if k <= 0 or k >= len(tt) or tt[k] - tt[k - 1] > 0.5:
+                continue
+            R = np.array([np.interp(tau, tt, xx), np.interp(tau, tt, yy), SHOOTER_Z])
+            vel, miss = launch_fit(cam, entry["track"], R, tau)
+            if not (MIN_V <= np.linalg.norm(vel) <= MAX_V) or vel[2] < 0:
+                continue
+            if miss < best.get(team, (math.inf,))[0]:
+                best[team] = (miss, tau)
+    if not best:
+        return {}, math.inf
+    team = min(best, key=lambda t: best[t][0])
+    miss = best[team][0]
+    if miss > FIT_M:
+        return {}, miss
+    close = [t for t in best if best[t][0] <= miss * TIE_RATIO]
+    return {t: 1.0 / len(close) for t in close}, miss
+
+
+def credit(entry, cam, paths, teams):
+    """{team: share} of the ball (empty: no robot close enough), and the closest miss in px.
+
+    Every robot whose screen x the traced-back line passes within MAX_PX is a candidate (about half the balls have two or more: robots
+    in the same screen column, one behind the other). Among several, TIE decides: "u" the closest column, "slow" the robot slowest when
+    the line passed it (a robot shooting is nearly still), "share" split among those at shooting speed (SHOOT_MPS), all if none is."""
+    pts = backwards(entry["track"])
+    near = {}
+    best = math.inf
+    for team in teams:
+        if team not in paths:
+            continue
+        d, at = math.inf, None
         for t, u, v in pts:
             p = screen_at(cam, paths[team], t)
             if p is not None:
-                d = min(d, abs(u - p[0]) if MODE == "u" else math.hypot(u - p[0], v - p[1]))
-        if d < best[1]:
-            best = (team, d)
-    return best if best[1] <= MAX_PX else (None, best[1])
+                e = abs(u - p[0]) if MODE == "u" else math.hypot(u - p[0], v - p[1])
+                if e < d:
+                    d, at = e, t
+        best = min(best, d)
+        if d <= MAX_PX:
+            near[team] = (d, speed_at(paths[team], at))
+    if not near:
+        return {}, best
+    if UNDER:
+        # a robot ahead of the track's start in the way the ball was going (under the flight seen, or at the hub's end) is not the
+        # shooter: the ball came from behind the track's start. 2026-12-14: 11166 parked behind the red hub in auto (Final 1) sat in
+        # the hub's column, under every ball's final drop, and was credited 43-48 FUEL against 10.5 marked.
+        a = np.array(entry["track"], dtype=float)
+        u0, u1 = a[0, 1], a[-1, 1]
+        def under(team):
+            # on the hub's side of the track's start (the way the ball was going): it cannot have come from there
+            p = screen_at(cam, paths[team], a[0, 0])
+            return p is not None and abs(u1 - u0) >= MIN_SIDEWAYS and (p[0] - u0) * (u1 - u0) > 0 and abs(p[0] - u0) > UNDER_PX
+        near = {t: v for t, v in near.items() if not under(t)}
+        if not near:      # every robot in the column is ahead of the ball: none of them shot it (unknown; the guess covers its rise)
+            return {}, best
+    if len(near) == 1 or TIE == "u":
+        return {min(near, key=lambda t: near[t][0]): 1.0}, best
+    if TIE == "slow":
+        return {min(near, key=lambda t: near[t][1]): 1.0}, best
+    slow = [t for t in near if near[t][1] <= SHOOT_MPS] or list(near)
+    return {t: 1.0 / len(slow) for t in slow}, best
 
 
 def video_to_match(tel):
@@ -104,16 +204,19 @@ def split(tel, entries, cam):
     for e in entries:
         if e.get("active") is False:
             continue
-        team, d = credit(e, cam, paths, [t for t, a in alli.items() if a == e["hub"]])
-        credited.append({"t": to_match(e["t"]), "hub": e["hub"], "team": team, "px": round(d, 1)})
+        cand = [t for t, a in alli.items() if a == e["hub"]]
+        share, d = credit_3d(e, cam, paths, cand) if METHOD == "3d" else credit(e, cam, paths, cand)
+        credited.append({"t": to_match(e["t"]), "hub": e["hub"], "share": share, "team": max(share, key=share.get) if share else None,
+                         "px": round(d, 1)})
     final = tel["scoreboard_final"]
     # the match split
     by_match = {}
     for al in ("red", "blue"):
-        c = defaultdict(int)
+        c = defaultdict(float)
         for x in credited:
-            if x["hub"] == al and x["team"]:
-                c[x["team"]] += 1
+            if x["hub"] == al:
+                for t, w in x["share"].items():
+                    c[t] += w
         n = sum(c.values())
         for t in (t for t, a in alli.items() if a == al):
             by_match[t] = final[f"{al}_fuel"] * c[t] / n if n else None
@@ -125,10 +228,11 @@ def split(tel, entries, cam):
     fell_back = 0
     for ev in tel["fuel_events"]:
         al, t0 = ev["alliance"], ev["t"]
-        c = defaultdict(int)
+        c = defaultdict(float)
         for x in credited:
-            if x["hub"] == al and x["team"] and t0 + w0 <= x["t"] <= t0 + w1:
-                c[x["team"]] += 1
+            if x["hub"] == al and t0 + w0 <= x["t"] <= t0 + w1:
+                for t, w in x["share"].items():
+                    c[t] += w
         if not c:
             fell_back += ev["delta"]
             g = {t: guess.get(t, 0.0) for t, a in alli.items() if a == al}
