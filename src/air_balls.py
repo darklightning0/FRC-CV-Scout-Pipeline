@@ -282,7 +282,25 @@ def link(dets, fps, start_gate=30.0, gate=(30.0, 12.0, 5.0), max_miss=2, min_len
     return out
 
 
-def hub_entries(dets, cam, fld, fps, start):
+ARROWS = {"red": (300, 347), "blue": (1570, 1617)}   # x of the yellow arrow box beside each score while that hub is active (2026
+ARROW_Y = (72, 110)                                   # broadcast overlay, 1920 x 1080): both in auto, the transition and the endgame,
+GRACE_S = 2.0                                         # one at a time in the four 25 s shifts. A ball in the air at a switch: 2 s grace
+
+
+def active_hubs(frame):
+    """The hubs the score board shows active, as a set; None when the frame has no arrows at all (another overlay, or before the match),
+    so nothing is filtered then. Checked on Qualification 55, Bosphorus: both 6-41 s, then blue, red, blue, red every 25 s, both from
+    141 s, the same as the alliances' scores rise."""
+    import cv2
+    out = set()
+    for hub, (x0, x1) in ARROWS.items():
+        roi = frame[ARROW_Y[0]:ARROW_Y[1], x0:x1]
+        if roi.size and cv2.inRange(cv2.cvtColor(roi, cv2.COLOR_BGR2HSV), YELLOW_LO, YELLOW_HI).mean() / 255 > 0.3:
+            out.add(hub)
+    return out or None
+
+
+def hub_entries(dets, cam, fld, fps, start, active=None):
     """Balls that go into a hub, counted in the picture: every track of 3 or more points (no fit needed) whose last point is in a hub's
     opening, falling. On Qualification 55, Bosphorus, 40-60 s: 22 such tracks against 20 points on the score board, in the same two
     bursts (the board counts 1-2 s later, when the ball has gone through). Short tracks fail the 3D checks, so these are many more
@@ -291,9 +309,21 @@ def hub_entries(dets, cam, fld, fps, start):
     for tr in link(dets, fps, max_miss=4, min_len=3, max_res=99.0):
         hub = ends_in_hub(cam, fld, tr[:, 1:])
         if hub:
-            out.append({"t": round(float(start + tr[-1, 0] / fps), 3), "hub": hub, "px": [round(float(v), 1) for v in tr[-1, 1:]],
-                        "n": len(tr)})
-    return sorted(out, key=lambda e: e["t"])
+            k = int(tr[-1, 0])
+            # active: the score board's arrow for that hub at the ball's end or up to GRACE_S before (None: no arrows, not known)
+            on = None
+            if active:
+                seen = [a for j, a in active.items() if k - GRACE_S * fps <= j <= k and a is not None]
+                on = any(hub in a for a in seen) if seen else None
+            out.append({"t": round(float(start + k / fps), 3), "hub": hub, "px": [round(float(v), 1) for v in tr[-1, 1:]],
+                        "n": len(tr), "active": on})
+    # one ball whose track broke: the short piece that also ends at the opening, within 0.1 s of a longer track's end there
+    keep = []
+    for e in sorted(out, key=lambda e: -e["n"]):
+        if e["n"] <= 4 and any(k["hub"] == e["hub"] and abs(k["t"] - e["t"]) <= 0.1 for k in keep):
+            continue
+        keep.append(e)
+    return sorted(keep, key=lambda e: e["t"])
 
 
 def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H, source="detector"):
@@ -328,7 +358,8 @@ def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H, source="detector"):
             d["px"] = tr[:, 1:].round(1).tolist()
             d["t"] = [round(float(t), 4) for t in ts]
             flights.append(d)
-    run.entries = hub_entries(dets, cam, fld, fps, start)   # the count in the picture (main() prints and saves it)
+    active = {idx[k]: active_hubs(frames[k]) for k in range(len(frames))}
+    run.entries = hub_entries(dets, cam, fld, fps, start, active)   # the count in the picture (main() prints and saves it)
     return frames, flights
 
 
@@ -359,8 +390,9 @@ def main(argv=None):
     frames, flights = run(a.video, cam, fld, a.start, a.seconds, source=a.source)
     shots = sum(f["kind"] == "shot" for f in flights)
     ent = getattr(run, "entries", [])
-    print(f"balls into a hub (seen in the picture): {sum(e['hub'] == 'blue' for e in ent)} blue, {sum(e['hub'] == 'red' for e in ent)} red"
-          f"  at {[e['t'] for e in ent][:30]}")
+    scored = [e for e in ent if e["active"] is not False]   # the hub was active (or the broadcast does not show it)
+    print(f"balls into an active hub: {sum(e['hub'] == 'blue' for e in scored)} blue, {sum(e['hub'] == 'red' for e in scored)} red"
+          f" (into an inactive hub, not counted: {len(ent) - len(scored)})  at {[e['t'] for e in scored][:30]}")
     print(f"{len(flights)} flights: {shots} into a hub, {len(flights) - shots} onto the carpet")
     for f in flights[:40]:
         print(f"  t {f['t0']:.2f}  {f['kind']:4s} {f['hub'] or '':4s} from {f['launch']} at {f['speed']} m/s  lands {f['lands']}  rms {f['rms_px']} px  n {f['n']}")
