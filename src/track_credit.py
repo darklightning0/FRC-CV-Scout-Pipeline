@@ -261,6 +261,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("telemetry"); ap.add_argument("entries"); ap.add_argument("--marks"); ap.add_argument("--event", default="youtube")
     ap.add_argument("--out")
+    ap.add_argument("--apply", action="store_true", help="write the split into the telemetry file (the guess kept as credit_guess); "
+                    "then src/export_scout.py makes the scout file robot_gym reads")
     a = ap.parse_args(argv)
     tel = json.load(open(a.telemetry))
     ent = json.load(open(a.entries))
@@ -304,6 +306,31 @@ def main(argv=None):
         print(f"  agreement with the marks, rise by rise (compare_marks): guess {100 * same_g / allfuel:.0f} %, rise {100 * same_r / allfuel:.0f} %")
     if a.out:
         json.dump({"credited": credited, "by_match": by_match, "by_rise": by_rise}, open(a.out, "w"))
+    if a.apply:
+        apply(a.telemetry, tel, rises, by_rise, n_ok, len(credited), fell_back)
+
+
+def apply(path, tel, rises, by_rise, n_ok, n_balls, fell_back):
+    """The tracked split into the telemetry: each FUEL event's credit (the guess kept as credit_guess, once) and each robot's fuel_est
+    (the guess's kept as fuel_est_guess). Applying twice gives the same file."""
+    sh = tel["shots"]
+    ev = {(round(e["t"], 2), e["alliance"]): e for e in sh.get("events", [])}
+    for fe, r in zip(tel["fuel_events"], rises):
+        e = ev.get((round(fe["t"], 2), fe["alliance"]))
+        if e is None:
+            e = dict(fe); sh.setdefault("events", []).append(e); ev[(round(fe["t"], 2), fe["alliance"])] = e
+        if "credit_guess" not in e:
+            e["credit_guess"] = e.get("credit") or {}
+        e["credit"] = {t: round(v, 3) for t, v in r.items()}
+    for t, v in sh["per_team"].items():
+        if "fuel_est_guess" not in v:
+            v["fuel_est_guess"] = v.get("fuel_est")
+        v["fuel_est"] = round(by_rise.get(t, 0.0), 1)
+    sh["method"]["split"] = {"by": "tracked balls (src/track_credit.py)", "tie": TIE, "max_px": MAX_PX,
+                             "balls": n_balls, "credited": n_ok, "fuel_by_guess": fell_back}
+    with open(path, "w") as f:
+        json.dump(tel, f)
+    print(f"  written into {path}")
 
 
 if __name__ == "__main__":
