@@ -232,15 +232,19 @@ def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H):
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS) or 60.0
     cap.set(cv2.CAP_PROP_POS_FRAMES, int(start * fps))
-    frames = []
-    for _ in range(int(seconds * fps)):
+    frames, idx, prev = [], [], None
+    for i in range(int(seconds * fps)):
         ok, f = cap.read()
         if not ok:
             break
-        frames.append(f[:main_h])
-    dets = [(k, moving_yellow(frames, k)) for k in range(len(frames))]
+        g = cv2.cvtColor(cv2.resize(f[:main_h], (480, 240)), cv2.COLOR_BGR2GRAY).astype(np.int16)
+        if prev is not None and np.abs(g - prev).mean() < 0.6:   # a repeated frame (the stream doubled up to 30 fps, 13-70 % of
+            continue                                             # Bosphorus' frames; Parallax saw the same): a ball would look still
+        prev = g
+        frames.append(f[:main_h]); idx.append(i)
+    dets = [(idx[k], moving_yellow(frames, k, win=4)) for k in range(len(frames))]   # each frame at its real time
     flights = []
-    for tr in link(dets, fps):
+    for tr in link(dets, fps, max_miss=4):   # in frames: a kept frame is often 2 apart
         ts = start + tr[:, 0] / fps
         if image_gravity(ts, tr[:, 1:]) < MIN_IMAGE_G:      # not falling on screen: a rolling ball, a hopper on a moving robot
             continue
