@@ -153,6 +153,21 @@ def in_hub(fld, x, y):
 HUB_END_M = 0.55   # a track that ends this close to a hub's opening in the picture (in metres there) went in: the ball disappears inside
 
 
+START_R = 1.5
+
+
+def opening_dist(cam, fld, u, v):
+    """{hub: distance of pixel (u, v) from that hub's opening centre, in opening radii (HUB_END_M), on its projected ellipse}."""
+    out = {}
+    for e in hubs(fld):
+        cx, cy = (e["x0"] + e["x1"]) / 2, (e["y0"] + e["y1"]) / 2
+        c, ex, ey = cam.project(np.array([[cx, cy, HUB_TOP], [cx + HUB_END_M, cy, HUB_TOP], [cx, cy + HUB_END_M, HUB_TOP]]))
+        if np.all(np.isfinite([c, ex, ey])):
+            out["blue" if cx < fld["w"] / 2 else "red"] = float(math.hypot(*np.linalg.solve(np.column_stack([ex - c, ey - c]),
+                                                                                              np.array([u, v]) - c)))
+    return out
+
+
 def ends_in_hub(cam, fld, uv):
     """The hub a track ends at in the picture: its last point within the opening (HUB_END_M around the centre, 1.83 m up, as projected),
     falling. One camera puts a ball's depth half a metre off (2026-12-14: shots crossing 0.7-1.4 m from the centre in 3D), but where it
@@ -308,7 +323,9 @@ def hub_entries(dets, cam, fld, fps, start, active=None):
     out = []
     for tr in link(dets, fps, max_miss=4, min_len=3, max_res=99.0):
         hub = ends_in_hub(cam, fld, tr[:, 1:])
-        if hub:
+        # a track that starts within 1.5 opening radii of the opening is a ball bouncing in the hub's clear funnel after it went in
+        # (2026-12-14: the blue endgame on Qualification 55 counted about double); 1.5 was best of 0-5 against the ball counters
+        if hub and opening_dist(cam, fld, *tr[0, 1:])[hub] >= START_R:
             k = int(tr[-1, 0])
             # active: the score board's arrow for that hub at the ball's end or up to GRACE_S before (None: no arrows, not known)
             on = None
@@ -316,7 +333,7 @@ def hub_entries(dets, cam, fld, fps, start, active=None):
                 seen = [a for j, a in active.items() if k - GRACE_S * fps <= j <= k and a is not None]
                 on = any(hub in a for a in seen) if seen else None
             out.append({"t": round(float(start + k / fps), 3), "hub": hub, "px": [round(float(v), 1) for v in tr[-1, 1:]],
-                        "n": len(tr), "active": on})
+                        "n": len(tr), "active": on, "start_r": round(opening_dist(cam, fld, *tr[0, 1:])[hub], 2)})
     # one ball whose track broke: the short piece that also ends at the opening, within 0.1 s of a longer track's end there
     keep = []
     for e in sorted(out, key=lambda e: -e["n"]):
@@ -359,6 +376,8 @@ def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H, source="detector"):
             d["t"] = [round(float(t), 4) for t in ts]
             flights.append(d)
     active = {idx[k]: active_hubs(frames[k]) for k in range(len(frames))}
+    if any(v is not None for v in active.values()):   # the overlay has arrows: a frame without any is before or after the match
+        active = {k: (v if v is not None else set()) for k, v in active.items()}
     run.entries = hub_entries(dets, cam, fld, fps, start, active)   # the count in the picture (main() prints and saves it)
     return frames, flights
 
