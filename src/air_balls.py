@@ -127,8 +127,11 @@ def fit_flight(cam, ts, uv):
 def plausible(fld, d):
     """A real launch: from over the field at a robot's height, at a robot's speed, and the fit following the pixels."""
     x, y, z = d["launch"]
+    lx, ly, lz = d["lands"]
     return (d["rms_px"] < 3.0 and 3.0 <= d["speed"] <= MAX_SPEED and -0.5 <= x <= fld["w"] + 0.5 and -0.5 <= y <= fld["h"] + 0.5
-            and d["back_s"] < 1.5)
+            and d["back_s"] < 1.5
+            and abs(z - LAUNCH_Z) < 0.1                       # traced back to a robot's height (else the fit never got that low)
+            and -1.0 <= lx <= fld["w"] + 1.0 and -1.0 <= ly <= fld["h"] + 1.0 and lz > 0)   # and it comes down on (or into) the field
 
 
 def hubs(fld):
@@ -147,6 +150,30 @@ def in_hub(fld, x, y):
     return None
 
 
+HUB_END_M = 0.55   # a track that ends this close to a hub's opening in the picture (in metres there) went in: the ball disappears inside
+
+
+def ends_in_hub(cam, fld, uv):
+    """The hub a track ends at in the picture: its last point within the opening (HUB_END_M around the centre, 1.83 m up, as projected),
+    falling. One camera puts a ball's depth half a metre off (2026-12-14: shots crossing 0.7-1.4 m from the centre in 3D), but where it
+    vanishes in the picture is exact."""
+    u, v = uv[-1]
+    if len(uv) < 3 or uv[-1][1] < uv[-3][1]:   # still rising on screen at the end: it was lost, not swallowed
+        return None
+    for e in hubs(fld):
+        cx, cy = (e["x0"] + e["x1"]) / 2, (e["y0"] + e["y1"]) / 2
+        c, ex, ey = cam.project(np.array([[cx, cy, HUB_TOP], [cx + HUB_END_M, cy, HUB_TOP], [cx, cy + HUB_END_M, HUB_TOP]]))
+        if not np.all(np.isfinite([c, ex, ey])):
+            continue
+        # the opening is a flat ellipse on screen (Bosphorus: 72 px across, 21 px deep): the last point in it, with a ball's width spare
+        M = np.column_stack([ex - c, ey - c])
+        ab = np.linalg.solve(M, np.array([u, v]) - c)
+        pad = 12.0 / max(1.0, min(np.linalg.norm(ex - c), np.linalg.norm(ey - c)))
+        if math.hypot(*ab) <= 1.0 + pad:
+            return "blue" if cx < fld["w"] / 2 else "red"
+    return None
+
+
 def describe(cam, fld, ts, uv):
     """One flight: its fit, launch point (traced back to LAUNCH_Z), and where it comes down (a shot into a hub, else the carpet)."""
     f = fit_flight(cam, ts, uv)
@@ -155,7 +182,7 @@ def describe(cam, fld, ts, uv):
     p0, v0, rms = f
     launch, back = back_to(p0, v0, LAUNCH_Z)
     top, t_top = forward_to(p0, v0, HUB_TOP)
-    hub = in_hub(fld, top[0], top[1]) if top[2] <= HUB_TOP + 0.05 else None
+    hub = (in_hub(fld, top[0], top[1]) if top[2] <= HUB_TOP + 0.05 else None) or ends_in_hub(cam, fld, uv)
     land, t_land = forward_to(p0, v0, R)
     return {"t0": float(ts[0]), "rms_px": round(rms, 2), "launch": [round(float(v), 2) for v in launch], "back_s": round(float(back), 3),
             "launch_t": round(float(ts[0] - back), 3), "speed": round(float(np.linalg.norm(v0)), 2),
@@ -178,6 +205,34 @@ def moving_yellow(frames, k, win=6, min_area=3, max_area=260):
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
     n, lab, st, cen = cv2.connectedComponentsWithStats(m)
     return [tuple(cen[i]) for i in range(1, n) if min_area <= st[i, cv2.CC_STAT_AREA] <= max_area]
+
+
+DETECTOR = Path(__file__).resolve().parent.parent / "models" / "fuel_air_1080.pt"   # the 1080p FUEL detector (changelog 2026-12-14 (1))
+DET_CONF = 0.15        # its threshold: 97-98 % of the balls moving above the field on two held-out matches, few other boxes
+STILL_PX = 4.0         # a box within this many pixels of a box win kept frames before and after is a ball lying still
+
+
+def detected(frames, model=DETECTOR, conf=DET_CONF, batch=8, device=None):
+    """Ball centres in each frame from the FUEL detector, at full 1080p scale (it was trained on 640 px tiles of 1920 x 1080 frames)."""
+    from ultralytics import YOLO
+    m = YOLO(str(model))
+    if device is None:
+        import torch
+        device = "mps" if torch.backends.mps.is_available() else "cpu"
+    out = []
+    for i in range(0, len(frames), batch):
+        for r in m.predict(frames[i:i + batch], imgsz=1920, conf=conf, device=device, verbose=False):
+            b = r.boxes.xywh.cpu().numpy()
+            out.append([(float(x), float(y)) for x, y, w, h in b])
+    return out
+
+
+def moving_detected(dets, k, win=4, still=STILL_PX):
+    """Frame k's detections that were not at the same spot win frames before and after: a ball lying on the carpet stays put."""
+    def at(j, p):
+        return any(abs(p[0] - q[0]) <= still and abs(p[1] - q[1]) <= still for q in dets[j])
+    a, b = max(0, k - win), min(len(dets) - 1, k + win)
+    return [p for p in dets[k] if not (at(a, p) and at(b, p))]
 
 
 def _guess(tr, k):
@@ -227,7 +282,23 @@ def link(dets, fps, start_gate=30.0, gate=(30.0, 12.0, 5.0), max_miss=2, min_len
     return out
 
 
-def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H):
+def hub_entries(dets, cam, fld, fps, start):
+    """Balls that go into a hub, counted in the picture: every track of 3 or more points (no fit needed) whose last point is in a hub's
+    opening, falling. On Qualification 55, Bosphorus, 40-60 s: 22 such tracks against 20 points on the score board, in the same two
+    bursts (the board counts 1-2 s later, when the ball has gone through). Short tracks fail the 3D checks, so these are many more
+    than the fitted shots (4 there)."""
+    out = []
+    for tr in link(dets, fps, max_miss=4, min_len=3, max_res=99.0):
+        hub = ends_in_hub(cam, fld, tr[:, 1:])
+        if hub:
+            out.append({"t": round(float(start + tr[-1, 0] / fps), 3), "hub": hub, "px": [round(float(v), 1) for v in tr[-1, 1:]],
+                        "n": len(tr)})
+    return sorted(out, key=lambda e: e["t"])
+
+
+def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H, source="detector"):
+    """Flights in [start, start+seconds] of a 1080p broadcast. source: "detector" (the FUEL detector, default) or "colour" (yellow that
+    moves, the first method: it also picks up shirts, signs and the score bar)."""
     import cv2
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS) or 60.0
@@ -242,7 +313,11 @@ def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H):
             continue                                             # Bosphorus' frames; Parallax saw the same): a ball would look still
         prev = g
         frames.append(f[:main_h]); idx.append(i)
-    dets = [(idx[k], moving_yellow(frames, k, win=4)) for k in range(len(frames))]   # each frame at its real time
+    if source == "detector":
+        raw = detected(frames)
+        dets = [(idx[k], moving_detected(raw, k)) for k in range(len(frames))]   # each frame at its real time
+    else:
+        dets = [(idx[k], moving_yellow(frames, k, win=4)) for k in range(len(frames))]
     flights = []
     for tr in link(dets, fps, max_miss=4):   # in frames: a kept frame is often 2 apart
         ts = start + tr[:, 0] / fps
@@ -251,7 +326,9 @@ def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H):
         d = describe(cam, fld, ts, tr[:, 1:])
         if d is not None and plausible(fld, d):
             d["px"] = tr[:, 1:].round(1).tolist()
+            d["t"] = [round(float(t), 4) for t in ts]
             flights.append(d)
+    run.entries = hub_entries(dets, cam, fld, fps, start)   # the count in the picture (main() prints and saves it)
     return frames, flights
 
 
@@ -275,17 +352,21 @@ def main(argv=None):
     ap.add_argument("video"); ap.add_argument("--event", default="youtube"); ap.add_argument("--field", default="2026-welded")
     ap.add_argument("--start", type=float, default=40.0); ap.add_argument("--seconds", type=float, default=20.0)
     ap.add_argument("--out"); ap.add_argument("--draw")
+    ap.add_argument("--source", choices=("detector", "colour"), default="detector")
     a = ap.parse_args(argv)
     cam = C3.Camera.load(a.event)
     fld = C3.field(a.field)
-    frames, flights = run(a.video, cam, fld, a.start, a.seconds)
+    frames, flights = run(a.video, cam, fld, a.start, a.seconds, source=a.source)
     shots = sum(f["kind"] == "shot" for f in flights)
+    ent = getattr(run, "entries", [])
+    print(f"balls into a hub (seen in the picture): {sum(e['hub'] == 'blue' for e in ent)} blue, {sum(e['hub'] == 'red' for e in ent)} red"
+          f"  at {[e['t'] for e in ent][:30]}")
     print(f"{len(flights)} flights: {shots} into a hub, {len(flights) - shots} onto the carpet")
     for f in flights[:40]:
         print(f"  t {f['t0']:.2f}  {f['kind']:4s} {f['hub'] or '':4s} from {f['launch']} at {f['speed']} m/s  lands {f['lands']}  rms {f['rms_px']} px  n {f['n']}")
     if a.out:
         with open(a.out, "w") as fh:
-            json.dump(flights, fh)
+            json.dump({"flights": flights, "hub_entries": ent}, fh)
     if a.draw and frames:
         draw(frames[len(frames) // 2], flights, cam, a.draw)
 
