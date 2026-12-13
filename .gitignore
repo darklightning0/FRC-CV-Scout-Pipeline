@@ -53,3 +53,5 @@ web-legacy/dist/
 # Maneuver env secrets
 web/.env
 web/.env.local
+data/fuel_air/
+data/fuel_tiles/
