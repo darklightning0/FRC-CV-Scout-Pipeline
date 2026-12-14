@@ -6,7 +6,7 @@ credit, even one just driving past in front of the real shooter (the owner saw t
 camera3d.py turns each pixel into a ray; a real flight has to follow gravity and drag through those rays, which fixes how far away the
 ball was, so where it was launched (and how high) and where it comes down: into the hub (a shot) or onto the carpet (a pass, or a miss).
 
-    python src/air_balls.py VIDEO --event youtube --start 40 --seconds 20 [--out flights.json] [--draw overlay.jpg]
+    python src/air_balls.py VIDEO --event youtube [--start 40 --seconds 20] [--out flights.json] [--draw overlay.jpg]   (default: the whole video)
 
 Flight model: the same as robot_gym's FUEL (fuel.py): radius 2.955 in, 0.215 kg, drag coefficient 0.47.
 """
@@ -401,7 +401,8 @@ def draw(frame, flights, cam, path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("video"); ap.add_argument("--event", default="youtube"); ap.add_argument("--field", default="2026-welded")
-    ap.add_argument("--start", type=float, default=40.0); ap.add_argument("--seconds", type=float, default=20.0)
+    ap.add_argument("--start", type=float, default=0.0)
+    ap.add_argument("--seconds", type=float, default=1e5, help="default: to the end of the video")
     ap.add_argument("--out"); ap.add_argument("--draw")
     ap.add_argument("--source", choices=("detector", "colour"), default="detector")
     a = ap.parse_args(argv)
