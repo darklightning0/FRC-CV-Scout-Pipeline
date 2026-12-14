@@ -44,7 +44,7 @@ def main():
             res[n][0] += sum(any(near(p, b) for b in bs) for p in pts)
             res[n][1] += sum(1 for b in bs if TOP < (b[1] + b[3]) / 2 < a.field_top and not any(near(p, b, 25) for p in pts))
             if i < 3:
-                col, pad = {"new 1080p": ((0, 200, 255), 2), "first (360p)": ((0, 220, 0), 7), "Parallax": ((255, 0, 255), 12)}[n]
+                col, pad = {"new 1080p": ((0, 200, 255), 2), "first (360p)": ((0, 220, 0), 7), "Parallax": ((255, 0, 255), 12), "1080p trained longer": ((255, 255, 0), 17)}[n]
                 for b in bs:
                     x0, y0, x1, y1 = map(int, b); cv2.rectangle(g, (x0 - pad, y0 - pad), (x1 + pad, y1 + pad), col, 2)
         if i < 3:
