@@ -344,7 +344,7 @@ def hub_entries(dets, cam, fld, fps, start, active=None):
     return sorted(keep, key=lambda e: e["t"])
 
 
-def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H, source="detector"):
+def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H, source="detector", model=DETECTOR):
     """Flights in [start, start+seconds] of a 1080p broadcast. source: "detector" (the FUEL detector, default) or "colour" (yellow that
     moves, the first method: it also picks up shirts, signs and the score bar)."""
     import cv2
@@ -362,7 +362,7 @@ def run(video, cam, fld, start, seconds, main_h=C3.MAIN_H, source="detector"):
         prev = g
         frames.append(f[:main_h]); idx.append(i)
     if source == "detector":
-        raw = detected(frames)
+        raw = detected(frames, model=model)
         dets = [(idx[k], moving_detected(raw, k)) for k in range(len(frames))]   # each frame at its real time
     else:
         dets = [(idx[k], moving_yellow(frames, k, win=4)) for k in range(len(frames))]
@@ -401,6 +401,7 @@ def draw(frame, flights, cam, path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("video"); ap.add_argument("--event", default="youtube"); ap.add_argument("--field", default="2026-welded")
+    ap.add_argument("--model", default=str(DETECTOR), help="the FUEL detector (default: models/fuel_air_1080.pt)")
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--seconds", type=float, default=1e5, help="default: to the end of the video")
     ap.add_argument("--out"); ap.add_argument("--draw")
@@ -408,7 +409,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     cam = C3.Camera.load(a.event)
     fld = C3.field(a.field)
-    frames, flights = run(a.video, cam, fld, a.start, a.seconds, source=a.source)
+    frames, flights = run(a.video, cam, fld, a.start, a.seconds, source=a.source, model=a.model)
     shots = sum(f["kind"] == "shot" for f in flights)
     ent = getattr(run, "entries", [])
     scored = [e for e in ent if e["active"] is not False]   # the hub was active (or the broadcast does not show it)
