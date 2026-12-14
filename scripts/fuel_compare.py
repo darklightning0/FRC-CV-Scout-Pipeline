@@ -6,11 +6,14 @@ a moving point (in the stands: yellow shirts, signs; some are balls the motion f
     PYTHONPATH=scripts python scripts/fuel_compare.py VIDEO --out picture.jpg
 """
 import argparse, cv2, numpy as np
+from pathlib import Path
 from ultralytics import YOLO
 from fuel_air_1080 import moving, HALF, TOP
 
 DET = {"new 1080p": ("models/fuel_air_1080.pt", None, 0.15), "first (360p)": ("outputs/fuel_train/fuel1/weights/best.pt", 1280, 0.25),
        "Parallax": ("../parallax/models/fuel_yolo26s.pt", None, 0.25)}   # path, frame width it saw (None: as is), threshold (0.15 measured best for the new one)
+if Path("models/fuel_air_1080b.pt").exists():        # trained on overnight (scripts/train_fuel_1080_more.sh)
+    DET["1080p trained longer"] = ("models/fuel_air_1080b.pt", None, 0.15)
 
 
 def boxes(m, f, width, conf=0.25):
