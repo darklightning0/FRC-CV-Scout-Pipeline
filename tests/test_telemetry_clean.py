@@ -246,3 +246,24 @@ def test_a_parked_robot_is_given_to_its_missing_team_not_dropped():
     # with two robots missing and no names, it is ambiguous: dropped
     teams, q, rep = tc.clean_records(drivers[: 60 * 60] + parked, ev[:1], FPS, rosters=ros)
     assert rep["parked_tracks"] == []
+
+
+def test_an_unnamed_track_goes_to_the_only_robot_without_one():
+    # Bosphorus Final 1: 8725 shot all match from beside the wall; its bumper was never read, so its slot (red_3) had no name at all
+    ros = {"red": ["8725", "9427", "9519"], "blue": []}
+    drivers = _drive(1, "9427", 0, 60 * 60, 3, 2, 0.05, 0, "red_1") + _drive(2, "9519", 0, 60 * 60, 3, 6, 0.05, 0, "red_2")
+    ev = [{"track_id": 1, "team": "9427"}, {"track_id": 2, "team": "9519"}]
+    unnamed = _drive(None, None, 0, 60 * 60, 10, 4, 0.03, 0.01, "red_3")
+    teams, q, rep = tc.clean_records(drivers + unnamed, ev, FPS, rosters=ros)
+    assert rep["pigeonhole_tracks"] == [{"master": "red_3", "team": "8725", "samples": 60 * 60}]
+    assert len(teams["8725"]) > 0.9 * 60 * 60 and q["8725"]["pigeonhole_pct"] == 100.0
+    # every robot already has a track of its own: the unnamed one stays unnamed
+    third = _drive(3, "8725", 0, 60 * 60, 6, 4, 0.05, 0, "red_4")
+    teams, q, rep = tc.clean_records(drivers + third + unnamed, ev + [{"track_id": 3, "team": "8725"}], FPS, rosters=ros)
+    assert rep["pigeonhole_tracks"] == [] and all(abs(r["x_m"] - 10) > 1 for r in teams["8725"])
+    # two robots missing, or two unnamed tracks: ambiguous, nothing given
+    teams, q, rep = tc.clean_records(drivers[: 60 * 60] + unnamed, ev[:1], FPS, rosters=ros)
+    assert rep["pigeonhole_tracks"] == []
+    other = _drive(None, None, 0, 60 * 60, 12, 2, 0.03, 0.01, "red_5")
+    teams, q, rep = tc.clean_records(drivers + unnamed + other, ev, FPS, rosters=ros)
+    assert rep["pigeonhole_tracks"] == []

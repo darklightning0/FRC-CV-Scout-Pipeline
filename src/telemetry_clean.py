@@ -56,10 +56,11 @@ GAP_SPLIT_SEC = 0.5           # no smoothing across gaps longer than this
 FIT_HALF_SEC = 0.15           # local linear fit window: +-0.15 s
 COURSE_MIN_SPEED = 0.3        # below this the direction of travel is noise
 
-ID_RANK = {"ocr": 0, "master": 1, "provisional": 2, "view2": 3, "parked": 4}   # view2: second_view.py; parked: below
+ID_RANK = {"ocr": 0, "master": 1, "provisional": 2, "pigeonhole": 2, "view2": 3, "parked": 4}   # view2: second_view.py; parked: below
 
 # A static track is not always a ghost: a robot can park all match (8151 at Yeditepe sat under the trench). Before dropping it, it is
 # given to a robot of its alliance that has almost no data otherwise.
+UNNAMED_MIN_SEC = 30.0        # an unnamed main-view track that lived this long can be pigeonholed (pigeonhole_unnamed)
 PARKED_MIN_SEC = 30.0         # the static track lived this long
 PARKED_WALL_M = 0.4           # its centre is this far inside the walls (a robot with bumpers can't be nearer)
 PARKED_MAX_COV = 0.2          # the robot it is given to has under this share of the match otherwise
@@ -315,6 +316,22 @@ def rescue_parked(ghosts: dict, ghost_recs: dict, by_team: dict, rosters: dict, 
     return out
 
 
+def pigeonhole_unnamed(unnamed: dict, by_team: dict, rosters: dict) -> dict:
+    """Main-view tracks no name ever reached (no bumper read, no slot name, no provisional team): {master id: team} when a side has
+    exactly one such track living UNNAMED_MIN_SEC or more and exactly one roster robot with no main-view sample of its own. That robot
+    is the only one it can be: each side has three robots and three slots. 2026-12-16: 8725 in Bosphorus Final 1 shot all match from
+    beside the left wall, its bumper never read; its slot red_3 (9522 samples) was skipped and the second view placed 8725 3.4 m away,
+    so its balls went to 7632 and 11166 (hand-marked 168.5 FUEL, credited 2)."""
+    out = {}
+    for side, roster in rosters.items():
+        tracks = [m for m, rs in unnamed.items() if m.split("_")[0] == side
+                  and max(r["_m"] for r in rs) - min(r["_m"] for r in rs) >= UNNAMED_MIN_SEC]
+        missing = [t for t in sorted(roster) if not any(r.get("_id") != "view2" for r in by_team.get(t, []))]
+        if len(tracks) == 1 and len(missing) == 1:
+            out[tracks[0]] = missing[0]
+    return out
+
+
 def _local_fit(t: np.ndarray, v: np.ndarray, half: float):
     """Local linear fit at every sample: (value, slope)."""
     lo = np.searchsorted(t, t - half, side="left")
@@ -385,6 +402,7 @@ def clean_records(
     master_team = {m: c.most_common(1)[0][0] for m, c in master_votes.items()}
     by_team: dict = defaultdict(list)
     rosters = {k: {str(t) for t in v} for k, v in (rosters or {}).items() if v}
+    unnamed: dict = defaultdict(list)
     cross = 0
     for r in recs:
         tid, mid = r.get("track_id"), r.get("master_id")
@@ -397,12 +415,18 @@ def clean_records(
         elif r.get("provisional_team"):
             team, src = str(r["provisional_team"]), "provisional"
         else:
+            if mid and r.get("source") != "view2":
+                unnamed[mid].append(r)
             continue
         side = (mid or "").split("_")[0]
         if side in rosters and team not in rosters[side]:
             cross += 1
             continue
         by_team[team].append({**r, "_id": src})
+
+    pigeon = pigeonhole_unnamed(unnamed, by_team, rosters)
+    for mid, team in pigeon.items():
+        by_team[team].extend({**r, "_id": "pigeonhole"} for r in unnamed[mid])
 
     parked = rescue_parked(ghosts, ghost_recs, by_team, rosters, field) if parked else {}
     for key, team in parked.items():
@@ -493,12 +517,14 @@ def clean_records(
             "id_provisional_pct": round(100.0 * ids["provisional"] / len(result), 1) if result else 0.0,
             "view2_pct": round(100.0 * ids["view2"] / len(result), 1) if result else 0.0,
             "parked_pct": round(100.0 * ids["parked"] / len(result), 1) if result else 0.0,
+            "pigeonhole_pct": round(100.0 * ids["pigeonhole"] / len(result), 1) if result else 0.0,
             "dropped_duplicates": q["duplicates"],
             "dropped_jumps": q["jumps"],
             "dropped_out_of_field": q["out_of_field"],
             "handovers": q["handovers"],
         }
     report = {
+        "pigeonhole_tracks": [{"master": m, "team": t, "samples": len(unnamed[m])} for m, t in pigeon.items()],
         "ghost_tracks": [{"track": list(k), "reason": v} for k, v in ghosts.items()],
         "ghost_samples_dropped": ghost_n,
         "parked_tracks": [{"track": list(k), "team": t} for k, t in parked.items()],

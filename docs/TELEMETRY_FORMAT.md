@@ -47,9 +47,10 @@ ground_mode, camera_check,
 teams { "<team>": [ {frame, time_sec, video_sec, x_m, y_m, speed_mps,
                      vx_mps, vy_mps, course_deg, seg, id} ] },
 quality { "<team>": {samples, coverage_pct, segments, id_ocr_pct,
-                     id_provisional_pct, view2_pct, parked_pct, dropped_duplicates, dropped_jumps,
+                     id_provisional_pct, view2_pct, parked_pct, pigeonhole_pct, dropped_duplicates, dropped_jumps,
                      dropped_out_of_field, handovers} },
 cleaning {ghost_tracks [{track, reason}], ghost_samples_dropped, confirmed_tracks,
+          pigeonhole_tracks [{master, team, samples}],
           view2 {band_points, unexplained, tracklets, assigned_points, per_team}},
 scoreboard {t [], red_score [], blue_score [], red_fuel [], blue_fuel [],
             red_active [], blue_active []},             # 2 Hz, match time (P2)
@@ -68,6 +69,7 @@ shots {method {window_s, range_m, max_speed_mps},
   - `ocr`: the track's bumper was read;
   - `master`: the stitcher slot that held a read track;
   - `provisional`: the pigeonhole rule only. Treat it with care;
+  - `pigeonhole`: a main-view slot no name ever reached (no bumper read, no slot name, no provisional team), given to the one robot of its alliance with no main-view sample of its own, when it is the only such slot on that side and lived 30 s or more (`pigeonhole_unnamed`, 2026-12-16). Written only by files cleaned from then on;
   - `view2`: from the second camera view (P2): a tracklet the main view could not explain, given to the one robot of that alliance missing there. It is used only where the main view has no sample, at 10–20 Hz.
 - `coverage_pct` is the share of the match's 0.1 s steps with a sample.
 - `course_deg` is the direction of travel (0 = +x, counter-clockwise), or null below 0.3 m/s. A swerve robot's heading can differ from its course.
@@ -111,7 +113,7 @@ result {blue, red, blue_fuel, red_fuel}
 - `p` is `robot_gym`'s period: `auto`, `pause`, `transition`, `shift1`…`shift4`, `endgame`.
 - `a`, `s` and `f` are the hub lights, the scores and the FUEL counters from the broadcast.
 - `course` is in radians, or null below 0.3 m/s.
-- `q` is the identity source: 0 OCR, 1 slot, 2 pigeonhole, 3 second camera, 4 a parked robot's static track (`rescue_parked`).
+- `q` is the identity source: 0 OCR, 1 slot, 2 pigeonhole (`provisional` or `pigeonhole`), 3 second camera, 4 a parked robot's static track (`rescue_parked`).
 - `null` means no sample within 0.05 s.
 - `profile` (`src/scout_profile.py`):
   - `top_speed_mps` (p95) and `accel_mps2` (p95);
