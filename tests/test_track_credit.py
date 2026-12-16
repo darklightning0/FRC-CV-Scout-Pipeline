@@ -49,3 +49,16 @@ def test_two_still_robots_in_one_column_share_the_ball():
     track = [[5.0 + i / 30, 500 + 10 * i, 300 + 5 * i] for i in range(4)]
     share, _ = T.credit({"track": track}, cam, paths, ["A", "B"])
     assert share == {"A": 0.5, "B": 0.5}
+
+
+def test_a_robot_behind_its_own_hub_cannot_have_scored():
+    import numpy as np
+    import camera3d as C3
+    hubs = T.hub_x(C3.field())
+    assert 11 < hubs["red"] < 13 and 3.5 < hubs["blue"] < 5.5
+    at = lambda x: (np.array([0.0, 10.0]), np.array([x, x]), np.array([4.0, 4.0]))
+    assert T.own_side(at(14.0), "red", hubs, 5.0)                   # red's own zone
+    assert T.own_side(at(hubs["red"] - 0.3), "red", hubs, 5.0)      # at the hub, within the margin
+    assert not T.own_side(at(9.0), "red", hubs, 5.0)                # the neutral zone: the net stops it
+    assert T.own_side(at(2.0), "blue", hubs, 5.0) and not T.own_side(at(7.0), "blue", hubs, 5.0)
+    assert T.own_side(at(9.0), "red", hubs, 30.0)                   # no sample near then: not ruled out

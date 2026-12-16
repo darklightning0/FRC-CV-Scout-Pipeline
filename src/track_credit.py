@@ -10,6 +10,9 @@ compared (MODE "u"): a track's sideways motion is nearly steady, but its fall, f
 into the hub), runs away when extended a second back (median miss 192 px with both). The robot whose screen x the line passes within
 MAX_PX gets the ball; else it stays unknown.
 
+A robot past its own hub on the neutral zone's side (BEHIND_M) when the ball was shot is not a candidate: the hub's net stops shots
+from behind (2026-12-16; Qualification 30 per rise 78 -> 80 %, Final 1 the same).
+
 Checked against the hand marks (2026-12-14). About half the balls have two or more robots in the same screen column; sharing such a
 ball among those at shooting speed (TIE "share") was best of: the closest column, the slowest robot, sharing, a 3D launch fit, and
 dropping robots ahead of the ball.
@@ -53,6 +56,8 @@ UNDER = False      # drop robots ahead of the ball (credit()); off: it made Fina
 UNDER_PX = 10.0    # a margin past the track's start
 MIN_SIDEWAYS = 15.0  # px a track must move across the screen for its direction to count
 SHOOT_MPS = 0.8    # shots.py's shooting speed
+BEHIND_M = 0.5     # a robot more than this past its own hub's centre, on the neutral zone's side, cannot have scored it (the net stops
+LEAD_S = 0.5       # shots from behind; game manual 5.4): where it was this long before the track starts. 2026-12-16: qm30 78 -> 80 %
 MODE = "u"         # "u": only across the screen (a track's sideways motion is nearly steady; its fall is not, from a few points)
 
 
@@ -196,15 +201,36 @@ def video_to_match(tel):
     return lambda v: float(np.interp(v, vs, ms))
 
 
+def hub_x(fld):
+    """{alliance: its hub's centre x}: red's hub is on the red half (x above the middle), its robots score from beyond it."""
+    out = {}
+    for e in fld["elements"]:
+        if e["name"] == "Hub":
+            cx = (e["x0"] + e["x1"]) / 2
+            out["red" if cx > fld["w"] / 2 else "blue"] = cx
+    return out
+
+
+def own_side(path, alliance, hubs, t):
+    """True unless the robot was past its own hub on the neutral zone's side at t (no sample then: True)."""
+    tt, xx, _ = path
+    if not len(tt) or t < tt[0] - 0.5 or t > tt[-1] + 0.5:
+        return True
+    x = float(np.interp(t, tt, xx))
+    return x >= hubs["red"] - BEHIND_M if alliance == "red" else x <= hubs["blue"] + BEHIND_M
+
+
 def split(tel, entries, cam):
     alli = {**{t: "red" for t in tel["red_teams"]}, **{t: "blue" for t in tel["blue_teams"]}}
     paths = robot_paths(tel)
+    hubs = hub_x(C3.field(tel.get("field_id") or "2026-welded"))
     to_match = video_to_match(tel)
     credited = []
     for e in entries:
         if e.get("active") is False:
             continue
-        cand = [t for t, a in alli.items() if a == e["hub"]]
+        t0 = e["track"][0][0] - LEAD_S
+        cand = [t for t, a in alli.items() if a == e["hub"] and (t not in paths or own_side(paths[t], a, hubs, t0))]
         share, d = credit_3d(e, cam, paths, cand) if METHOD == "3d" else credit(e, cam, paths, cand)
         credited.append({"t": to_match(e["t"]), "hub": e["hub"], "share": share, "team": max(share, key=share.get) if share else None,
                          "px": round(d, 1)})
@@ -304,6 +330,10 @@ def main(argv=None):
             same_g += sum(min(tr.get(t, 0), g.get(t, 0)) for t in tr)
             same_r += sum(min(tr.get(t, 0), mine.get(t, 0)) for t in tr)
         print(f"  agreement with the marks, rise by rise (compare_marks): guess {100 * same_g / allfuel:.0f} %, rise {100 * same_r / allfuel:.0f} %")
+        # the rest is of two kinds: given to a robot also marked in that rise (the marks share a rise evenly among those marked, the
+        # balls may not), or to a robot not marked then (a wrong robot)
+        wrong = sum(max(0.0, v - tr.get(t, 0)) for tr, mine in zip(truth, rises) if tr for t, v in mine.items() if t not in tr)
+        print(f"  given to a robot not marked shooting then: {100 * wrong / allfuel:.0f} % of the FUEL")
     if a.out:
         json.dump({"credited": credited, "by_match": by_match, "by_rise": by_rise}, open(a.out, "w"))
     if a.apply:
