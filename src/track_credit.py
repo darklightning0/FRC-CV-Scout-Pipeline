@@ -13,6 +13,9 @@ MAX_PX gets the ball; else it stays unknown.
 A robot past its own hub on the neutral zone's side (BEHIND_M) when the ball was shot is not a candidate: the hub's net stops shots
 from behind (2026-12-16; Qualification 30 per rise 78 -> 80 %, Final 1 the same).
 
+In a tie, a robot that had no ball of its own all match (MIN_ALONE) is dropped when another in the tie had one (2026-12-17; Final 1 per
+rise 75 -> 77 %, Qualification 30 and the totals unchanged).
+
 Checked against the hand marks (2026-12-14). About half the balls have two or more robots in the same screen column; sharing such a
 ball among those at shooting speed (TIE "share") was best of: the closest column, the slowest robot, sharing, a 3D launch fit, and
 dropping robots ahead of the ball.
@@ -58,6 +61,10 @@ MIN_SIDEWAYS = 15.0  # px a track must move across the screen for its direction 
 SHOOT_MPS = 0.8    # shots.py's shooting speed
 BEHIND_M = 0.5     # a robot more than this past its own hub's centre, on the neutral zone's side, cannot have scored it (the net stops
 LEAD_S = 0.5       # shots from behind; game manual 5.4): where it was this long before the track starts. 2026-12-16: qm30 78 -> 80 %
+MIN_ALONE = 1      # in a tie, a robot with fewer balls of its own (no other robot in the column) over the whole match is dropped if
+                   # another in the tie has this many: a robot that never shoots (defence, parked) sits in shooters' columns. 2026-12-17:
+                   # f1 per rise 75 -> 77 %, the rest unchanged. 2 also raised qm30 per rise 80 -> 81 % but lowered its totals 91 -> 89 %
+                   # (what the scout files use); weighting the share by the count was worse (a second marked robot loses its half)
 MODE = "u"         # "u": only across the screen (a track's sideways motion is nearly steady; its fall is not, from a few points)
 
 
@@ -220,6 +227,21 @@ def own_side(path, alliance, hubs, t):
     return x >= hubs["red"] - BEHIND_M if alliance == "red" else x <= hubs["blue"] + BEHIND_M
 
 
+def drop_never_alone(credited):
+    """In place: a ball shared by robots in one column loses those with fewer than MIN_ALONE balls of their own over the match, when
+    another of them has that many."""
+    alone = defaultdict(int)
+    for x in credited:
+        if len(x["share"]) == 1:
+            alone[x["team"]] += 1
+    for x in credited:
+        if len(x["share"]) > 1 and MIN_ALONE:
+            keep = [t for t in x["share"] if alone[t] >= MIN_ALONE]
+            if keep and len(keep) < len(x["share"]):
+                x["share"] = {t: 1.0 / len(keep) for t in keep}
+                x["team"] = keep[0]
+
+
 def split(tel, entries, cam):
     alli = {**{t: "red" for t in tel["red_teams"]}, **{t: "blue" for t in tel["blue_teams"]}}
     paths = robot_paths(tel)
@@ -234,6 +256,7 @@ def split(tel, entries, cam):
         share, d = credit_3d(e, cam, paths, cand) if METHOD == "3d" else credit(e, cam, paths, cand)
         credited.append({"t": to_match(e["t"]), "hub": e["hub"], "share": share, "team": max(share, key=share.get) if share else None,
                          "px": round(d, 1)})
+    drop_never_alone(credited)
     final = tel["scoreboard_final"]
     # the match split
     by_match = {}

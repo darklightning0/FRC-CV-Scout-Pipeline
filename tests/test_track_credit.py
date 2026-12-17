@@ -62,3 +62,17 @@ def test_a_robot_behind_its_own_hub_cannot_have_scored():
     assert not T.own_side(at(9.0), "red", hubs, 5.0)                # the neutral zone: the net stops it
     assert T.own_side(at(2.0), "blue", hubs, 5.0) and not T.own_side(at(7.0), "blue", hubs, 5.0)
     assert T.own_side(at(9.0), "red", hubs, 30.0)                   # no sample near then: not ruled out
+
+
+def test_a_robot_with_no_ball_of_its_own_leaves_a_tie():
+    one = lambda team: {"share": {team: 1.0}, "team": team}
+    tie = lambda: {"share": {"A": 0.5, "B": 0.5}, "team": "A"}
+    credited = [one("A"), tie()]
+    T.drop_never_alone(credited)
+    assert credited[1]["share"] == {"A": 1.0}                        # B never scored alone: a robot that does not shoot
+    credited = [one("A"), one("B"), tie()]
+    T.drop_never_alone(credited)
+    assert credited[2]["share"] == {"A": 0.5, "B": 0.5}              # both shoot: still shared
+    credited = [tie()]
+    T.drop_never_alone(credited)
+    assert credited[0]["share"] == {"A": 0.5, "B": 0.5}              # neither: nothing to go by
