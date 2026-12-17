@@ -1,0 +1,131 @@
+"""scout_site.py — the scout files as one web page: a page per team and per match (2026-12-17).
+
+    python src/scout_site.py outputs/*/scout_*.json [--out outputs/scout_site/index.html]
+
+Every number comes from the "ordinate2d-scout" files (export_scout.py). This script only adds them up across matches and draws them:
+  * per team: FUEL per match (all of it and in AUTO), role, speed, cycles, zones, routes; its AUTO paths, where it was when its FUEL
+    went in (shooting spots), and where it spent the match (a heat map), every match drawn from the robot's own side (red turned 180°);
+  * per match: the score, each robot's line, the six AUTO paths and both alliances' FUEL over time.
+What is not detected (the climb, a shooter's kind unless the team marked it) says so on the page. The accuracy notes are the hand-mark
+checks recorded in RobotDetector's docs and Ordinate 2D's changelog.
+
+The page is one HTML file with its data inside: open it from disk, or publish it as it is. Routes: #team-<number>, #match-<key>.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = Path(__file__).resolve().parent / "scout_site_template.html"
+HEAT_CELL = 0.5          # m: heat map cell
+SPOT_WINDOW = (-3.0, -0.3)   # s before a counter rise: where the robot was when its FUEL went in (shots.WINDOW)
+
+ACCURACY = [
+    ("Where it drives, speed, zones, routes", "Good", "Tracked 49–100 % of each match (coverage per match below). Positions within about 0.1–0.3 m."),
+    ("FUEL per robot", "Fair", "The alliance's FUEL is the score board's (exact); the split between its robots matches hand marks 77–81 % "
+     "rise by rise and 86–91 % for match totals (2 matches marked)."),
+    ("AUTO path and AUTO FUEL", "Fair", "Same tracking; a robot hidden at the start has no start spot. A start on the other half is flagged: "
+     "it is another robot's track."),
+    ("Shooting spots", "Approximate", "Where the robot was in the 3 s before each FUEL it was credited with."),
+    ("Role", "Fair", "Written rules; 10 of 11 hand-marked robots agreed."),
+    ("Climb", "Not detected", "Not read from video yet."),
+    ("Shooter kind", "Only if marked", "Turret or fixed only when the team marked it; not detected from video."),
+]
+
+
+def _mirror(alliance, x, y, w, h):
+    return (x, y) if alliance == "blue" else (w - x, h - y)
+
+
+def _r(v, n=2):
+    return None if v is None else round(float(v), n)
+
+
+def match_view(sc: dict, field: dict) -> dict:
+    w, h = field["w"], field["h"]
+    teams = sc["teams"]
+    frames = sc["frames"]
+    dt = sc.get("dt", 0.1)
+    out = {"key": sc.get("match_key"), "event": sc.get("event_key"), "result": sc.get("result") or {}, "robots": [], "fuel": []}
+    for k in range(0, len(frames), int(round(1.0 / dt))):
+        f = frames[k]
+        out["fuel"].append([f["t"], f["f"][0], f["f"][1]])
+    for i, t in enumerate(teams):
+        p, a, au = t.get("profile") or {}, t["alliance"], t.get("auto") or {}
+        roles = t.get("roles") or {}
+        # where it was when its FUEL went in
+        spots = []
+        for e in sc.get("events", []):
+            c = (e.get("credit") or {}).get(str(t["team"]), 0.0)
+            if c < 0.25:
+                continue
+            k0, k1 = int(round((e["t"] + SPOT_WINDOW[0]) / dt)), int(round((e["t"] + SPOT_WINDOW[1]) / dt))
+            pts = [frames[k]["r"][i] for k in range(max(0, k0), min(len(frames), k1 + 1)) if frames[k]["r"][i]]
+            if pts:
+                x = sum(q[0] for q in pts) / len(pts); y = sum(q[1] for q in pts) / len(pts)
+                mx, my = _mirror(a, x, y, w, h)
+                spots.append([_r(mx), _r(my), _r(c, 1)])
+        heat = defaultdict(int)
+        for f in frames:
+            q = f["r"][i]
+            if q:
+                mx, my = _mirror(a, q[0], q[1], w, h)
+                heat[(int(mx // HEAT_CELL), int(my // HEAT_CELL))] += 1
+        path = [[pt[0], *(_r(v) for v in _mirror(a, pt[1], pt[2], w, h))] for pt in au.get("path") or []]
+        out["robots"].append({
+            "team": str(t["team"]), "alliance": a,
+            "fuel": _r(p.get("fuel_est"), 1), "auto_fuel": au.get("fuel"),
+            "role": roles.get("role") or (t.get("role") or {}).get("role"), "secondary": roles.get("secondary"),
+            "idle_from": roles.get("idle_from"), "why": (t.get("role") or {}).get("why"),
+            "top_speed": p.get("top_speed_mps"), "accel": p.get("accel_mps2"), "cycles": p.get("cycles"),
+            "cycle_sec": p.get("cycle_sec_median"), "zones": p.get("zone_pct"), "routes": p.get("routes"),
+            "coverage": (t.get("quality") or {}).get("coverage_pct"), "named_pct": (t.get("quality") or {}).get("id_ocr_pct"),
+            "shooter": (t.get("shooter") or {}).get("kind"),
+            "auto": {"start_side": au.get("start_side"), "distance": au.get("distance_m"), "furthest": au.get("furthest_zone"),
+                     "crossings": au.get("crossings"), "coverage": au.get("coverage"), "suspect": au.get("start_suspect"),
+                     "path": path},
+            "spots": spots, "heat": [[x, y, n] for (x, y), n in heat.items()],
+        })
+    return out
+
+
+def build(paths: list[str]) -> dict:
+    field = json.loads((ROOT / "config" / "fields" / "2026-welded.json").read_text())
+    matches = []
+    for p in paths:
+        sc = json.loads(Path(p).read_text())
+        if sc.get("format") != "ordinate2d-scout":
+            continue
+        matches.append(match_view(sc, field))
+    keys = [m["key"] for m in matches]
+    if len(set(keys)) != len(keys):
+        raise SystemExit(f"the same match twice: {keys}")
+    teams = defaultdict(list)
+    for m in matches:
+        for r in m["robots"]:
+            teams[r["team"]].append(m["key"])
+    elems = [{"name": e["name"], "kind": e["kind"], "x0": e["x0"], "x1": e["x1"], "y0": e["y0"], "y1": e["y1"]}
+             for e in field["elements"] if e["name"] in ("Hub", "Bump", "Trench leg", "Tower floor plate", "Depot")]
+    return {"field": {"w": field["w"], "h": field["h"], "elements": elems, "lines": field["lines"], "cell": HEAT_CELL},
+            "matches": matches, "teams": dict(teams), "accuracy": ACCURACY}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("scouts", nargs="+")
+    ap.add_argument("--out", default=str(ROOT / "outputs" / "scout_site" / "index.html"))
+    a = ap.parse_args(argv)
+    data = build(a.scouts)
+    html = TEMPLATE.read_text().replace("/*DATA*/null", json.dumps(data, separators=(",", ":")))
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(html)
+    print(f"{out}: {len(data['matches'])} matches, {len(data['teams'])} teams, {len(html) // 1024} KB")
+
+
+if __name__ == "__main__":
+    main()

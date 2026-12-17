@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hunter Eyes Scout</title>
+<meta name="claude:search" content="A scouting report for FRC 2026 REBUILT robots, read from match video. A sortable table of robots and matches leads to a page per team, with AUTO paths, shooting spots and a heat map drawn on the field, and a page per match with each alliance's FUEL over time. Each page notes how far its numbers can be trusted.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#f4f5f3;--panel:#ffffff;--ink:#1b1f1d;--muted:#5d6661;--line:#d9ddd9;--soft:#eceeeb;
+  --carpet:#e6e9e4;--carpet-line:#b9c0ba;--el:#c7cdc8;--accent:#1f7a4d;
+  --blue:#1f5fbf;--blue-soft:#dbe6f7;--red:#c23b33;--red-soft:#f6dedb;--warn:#9a5b00;--warn-soft:#fbeed6;
+  --heat:31,122,77;color-scheme:light
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121614;--panel:#1a1f1c;--ink:#e7ebe8;--muted:#9aa49e;--line:#2c3430;--soft:#222925;
+  --carpet:#1f2622;--carpet-line:#3d4842;--el:#36413b;--accent:#4fc48a;
+  --blue:#6c9cf0;--blue-soft:#1d2a40;--red:#f07a70;--red-soft:#3d2120;--warn:#f0b45a;--warn-soft:#3a2c14;
+  --heat:79,196,138;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121614;--panel:#1a1f1c;--ink:#e7ebe8;--muted:#9aa49e;--line:#2c3430;--soft:#222925;
+  --carpet:#1f2622;--carpet-line:#3d4842;--el:#36413b;--accent:#4fc48a;
+  --blue:#6c9cf0;--blue-soft:#1d2a40;--red:#f07a70;--red-soft:#3d2120;--warn:#f0b45a;--warn-soft:#3a2c14;
+  --heat:79,196,138;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding-block:20px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3,.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.01em}
+h1{font-size:2.4rem;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:1.45rem;margin:0 0 10px}
+h3{font-size:1.1rem;margin:0 0 6px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+nav.top{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:18px;color:var(--muted)}
+nav.top b{font-family:"Barlow Condensed",sans-serif;font-size:1.3rem;color:var(--ink);letter-spacing:.04em}
+.sub{color:var(--muted);margin:4px 0 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tile .num{font-size:2rem;font-weight:700;line-height:1}
+.lbl,.tile .lbl{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.tile .det{font-size:.8rem;color:var(--muted)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;cursor:default}
+th[data-k]{cursor:pointer}th[data-k]:hover{color:var(--ink)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.78rem;font-weight:600}
+.pill.blue{background:var(--blue-soft);color:var(--blue)}.pill.red{background:var(--red-soft);color:var(--red)}
+.pill.role{background:var(--soft);color:var(--ink)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.flag{color:var(--warn);font-size:.82rem}
+svg.field{width:100%;height:auto;display:block;max-width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.note{font-size:.82rem;color:var(--muted);margin:6px 0 0}
+.score{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap;margin:14px 0}
+.score .side{flex:1 1 220px;border-radius:10px;padding:12px 14px}
+.score .side.blue{background:var(--blue-soft)}.score .side.red{background:var(--red-soft)}
+.score .big{font-family:"Barlow Condensed",sans-serif;font-size:2.6rem;font-weight:700;line-height:1}
+.score .blue .big{color:var(--blue)}.score .red .big{color:var(--red)}
+.acc td{white-space:normal;vertical-align:top}
+.acc td:first-child{white-space:nowrap;font-weight:500}
+</style>
+
+<div class="wrap" id="app"></div>
+
+<script>
+const D = /*DATA*/null;
+const W = D.field.w, H = D.field.h, S = 50;            // 1 m = 50 svg units
+const COL = ["#2f8f5b", "#d07a12", "#7a4fc2", "#c23b8f", "#1f8fb0", "#8a7a12"];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const f1 = v => v == null ? "–" : (Math.round(v * 10) / 10).toString();
+const f0 = v => v == null ? "–" : Math.round(v).toString();
+const X = x => (x * S).toFixed(1), Y = y => ((H - y) * S).toFixed(1);
+const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+const matchByKey = Object.fromEntries(D.matches.map(m => [m.key, m]));
+const mname = k => k.replace(/^bosphorus_|^2026tuis2_/, "Bosphorus ").replace(/^youtube_w4VFZhjdEAE$/, "Yeditepe Q9")
+  .replace(/qm(\d+)/, "Qual $1").replace(/sf(\d+)m?\d*/, "Playoff $1").replace(/\bf(\d+)\b/, "Final $1");
+const roleTxt = r => r ? r.role + (r.secondary ? " + " + r.secondary : "") : "–";
+
+function field(inner, opts = {}) {
+  let s = `<svg class="field" viewBox="-6 -6 ${W * S + 12} ${H * S + 12}" role="img" aria-label="${esc(opts.label || "field")}">`;
+  s += `<rect x="0" y="0" width="${X(W)}" height="${H * S}" rx="6" fill="var(--carpet)" stroke="var(--carpet-line)" stroke-width="2"/>`;
+  if (opts.own) s += `<rect x="0" y="0" width="${X(4.0287)}" height="${H * S}" fill="var(--blue-soft)" opacity=".55"/>`;
+  for (const l of D.field.lines) s += `<line x1="${X(l.x)}" y1="0" x2="${X(l.x)}" y2="${H * S}" stroke="var(--carpet-line)" stroke-width="${l.alliance ? 1.5 : 2}" stroke-dasharray="${l.alliance ? "6 5" : ""}"/>`;
+  for (const e of D.field.elements) {
+    const solid = e.kind === "solid";
+    s += `<rect x="${X(e.x0)}" y="${Y(e.y1)}" width="${((e.x1 - e.x0) * S).toFixed(1)}" height="${((e.y1 - e.y0) * S).toFixed(1)}" fill="var(--el)" opacity="${solid ? 1 : .55}" rx="2"/>`;
+  }
+  return s + inner + "</svg>";
+}
+
+function pathSvg(p, color, label) {
+  if (!p.length) return "";
+  const pts = p.map(q => `${X(q[1])},${Y(q[2])}`).join(" ");
+  const a = p[0], b = p[p.length - 1];
+  let s = `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>`;
+  s += `<circle cx="${X(a[1])}" cy="${Y(a[2])}" r="8" fill="var(--panel)" stroke="${color}" stroke-width="4"/>`;
+  s += `<circle cx="${X(b[1])}" cy="${Y(b[2])}" r="6" fill="${color}"/>`;
+  if (label) s += `<text x="${X(a[1])}" y="${(+Y(a[2]) - 13).toFixed(1)}" text-anchor="middle" font-size="18" font-family="Barlow Condensed,sans-serif" font-weight="700" fill="${color}">${esc(label)}</text>`;
+  return s;
+}
+
+function teamRows(team) {
+  return D.teams[team].map(k => ({m: matchByKey[k], r: matchByKey[k].robots.find(r => r.team === team)}));
+}
+
+function viewIndex() {
+  const rows = Object.keys(D.teams).map(t => {
+    const rs = teamRows(t).map(x => x.r);
+    const roles = {}; rs.forEach(r => roles[r.role] = (roles[r.role] || 0) + 1);
+    return {team: t, n: rs.length, fuel: avg(rs.map(r => r.fuel)), auto: avg(rs.map(r => r.auto_fuel)),
+            speed: Math.max(...rs.map(r => r.top_speed || 0)), role: Object.entries(roles).sort((a, b) => b[1] - a[1])[0][0]};
+  });
+  let html = `<nav class="top"><b>HUNTER EYES · SCOUT</b><span>from match video</span></nav>
+  <h1>2026 REBUILT: what each robot did</h1>
+  <p class="sub">${D.matches.length} matches, ${rows.length} robots, read from broadcast video by RobotDetector. Every robot is drawn from its own side.</p>
+  <div class="grid g2" style="margin-top:16px">
+  <section class="panel"><h2>Robots</h2><div class="scroll"><table id="tt"><thead><tr>
+    <th data-k="team">Team</th><th data-k="n" class="n">Matches</th><th data-k="fuel" class="n">FUEL / match</th>
+    <th data-k="auto" class="n">AUTO FUEL</th><th data-k="role">Usual role</th><th data-k="speed" class="n">Top m/s</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">Click a column to sort.</p></section>
+  <section class="panel"><h2>Matches</h2><div class="scroll"><table><thead><tr><th>Match</th><th class="n">Blue FUEL</th><th class="n">Red FUEL</th></tr></thead><tbody>
+  ${D.matches.map(m => `<tr><td><a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a></td><td class="n">${f0(m.result.blue_fuel)}</td><td class="n">${f0(m.result.red_fuel)}</td></tr>`).join("")}
+  </tbody></table></div></section></div>
+  ${accuracy()}`;
+  app.innerHTML = html;
+  let key = "fuel", dir = -1;
+  const body = () => {
+    rows.sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
+    document.querySelector("#tt tbody").innerHTML = rows.map(r => `<tr><td><a href="#team-${r.team}">${r.team}</a></td><td class="n">${r.n}</td>
+      <td class="n">${f1(r.fuel)}</td><td class="n">${f1(r.auto)}</td><td><span class="pill role">${esc(r.role)}</span></td><td class="n">${f1(r.speed)}</td></tr>`).join("");
+  };
+  document.querySelectorAll("#tt th[data-k]").forEach(th => th.onclick = () => { dir = key === th.dataset.k ? -dir : -1; key = th.dataset.k; body(); });
+  body();
+}
+
+function viewTeam(team) {
+  const tr = teamRows(team);
+  if (!tr.length) return notFound();
+  const rs = tr.map(x => x.r);
+  const shooter = rs.map(r => r.shooter).find(Boolean);
+  const routes = {trench: 0, bump: 0};
+  rs.forEach(r => { routes.trench += (r.routes || {}).trench || 0; routes.bump += (r.routes || {}).bump || 0; });
+  const zone = k => avg(rs.map(r => (r.zones || {})[k]));
+  let autos = "", spots = "", heat = "", legend = "";
+  tr.forEach(({m, r}, i) => {
+    const c = COL[i % COL.length];
+    autos += r.auto.suspect ? "" : pathSvg(r.auto.path, c);
+    for (const s of r.spots) spots += `<circle cx="${X(s[0])}" cy="${Y(s[1])}" r="${(4 + 5 * Math.sqrt(s[2])).toFixed(1)}" fill="${c}" fill-opacity=".45" stroke="${c}" stroke-width="1.5"/>`;
+    legend += `<span><i style="background:${c}"></i>${esc(mname(m.key))}</span>`;
+  });
+  const cells = {}; rs.forEach(r => r.heat.forEach(([x, y, n]) => cells[x + "," + y] = (cells[x + "," + y] || 0) + n));
+  const mx = Math.max(1, ...Object.values(cells)), cs = D.field.cell;
+  for (const [k, n] of Object.entries(cells)) {
+    const [x, y] = k.split(",").map(Number);
+    heat += `<rect x="${X(x * cs)}" y="${Y((y + 1) * cs)}" width="${cs * S}" height="${cs * S}" fill="rgb(var(--heat))" fill-opacity="${(0.08 + 0.85 * Math.sqrt(n / mx)).toFixed(2)}"/>`;
+  }
+  const sus = tr.filter(x => x.r.auto.suspect);
+  app.innerHTML = `<nav class="top"><a href="#">← All robots</a></nav>
+  <h1>Team ${esc(team)}</h1>
+  <p class="sub">${rs.length} match${rs.length > 1 ? "es" : ""}: ${tr.map(({m}) => `<a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a>`).join(", ")}</p>
+  <div class="tiles">
+    <div class="tile"><div class="lbl">FUEL / match</div><div class="num">${f1(avg(rs.map(r => r.fuel)))}</div><div class="det">${rs.map(r => f0(r.fuel)).join(" · ")}</div></div>
+    <div class="tile"><div class="lbl">AUTO FUEL</div><div class="num">${f1(avg(rs.map(r => r.auto_fuel)))}</div><div class="det">${rs.map(r => f0(r.auto_fuel)).join(" · ")}</div></div>
+    <div class="tile"><div class="lbl">Role</div><div class="num" style="font-size:1.45rem">${esc(roleTxt(rs[0]))}</div><div class="det">${rs.length > 1 ? "first match; all below" : esc(rs[0].why || "")}</div></div>
+    <div class="tile"><div class="lbl">Top speed</div><div class="num">${f1(Math.max(...rs.map(r => r.top_speed || 0)))}</div><div class="det">m/s · accel ${f1(avg(rs.map(r => r.accel)))} m/s²</div></div>
+    <div class="tile"><div class="lbl">Cycles</div><div class="num">${f1(avg(rs.map(r => r.cycles)))}</div><div class="det">median ${f0(avg(rs.map(r => r.cycle_sec)))} s a trip</div></div>
+    <div class="tile"><div class="lbl">Routes</div><div class="num" style="font-size:1.45rem">${routes.trench} trench · ${routes.bump} bump</div><div class="det">hub lines crossed</div></div>
+    <div class="tile"><div class="lbl">Time in zones</div><div class="num" style="font-size:1.45rem">${f0(zone("own"))} · ${f0(zone("neutral"))} · ${f0(zone("opp"))} %</div><div class="det">own · neutral · theirs</div></div>
+    <div class="tile"><div class="lbl">Climb · shooter</div><div class="num" style="font-size:1.45rem">– · ${esc(shooter || "–")}</div><div class="det">climb not detected yet; shooter only if marked</div></div>
+  </div>
+  <div class="grid g2">
+    <section class="panel"><h3>AUTO paths</h3>${field(autos, {label: "AUTO paths", own: true})}
+      <div class="legend">${legend}<span>○ start · ● end</span></div>
+      ${sus.length ? `<p class="flag">Not drawn: ${sus.map(x => esc(mname(x.m.key))).join(", ")}, whose track starts on the other half (another robot's track).</p>` : ""}</section>
+    <section class="panel"><h3>Where its FUEL went in from</h3>${field(spots, {label: "shooting spots", own: true})}
+      <div class="legend">${legend}<span>bigger: more FUEL</span></div><p class="note">Where the robot was in the 3 s before each FUEL credited to it.</p></section>
+    <section class="panel"><h3>Where it spent the match</h3>${field(heat, {label: "heat map", own: true})}<p class="note">All matches, 0.5 m cells; the stronger the colour, the longer it was there. Its own alliance zone is shaded.</p></section>
+    <section class="panel"><h3>AUTO in each match</h3><div class="scroll"><table><thead><tr><th>Match</th><th>Start</th><th class="n">Driven m</th><th>Reached</th><th class="n">FUEL</th><th class="n">Seen</th></tr></thead><tbody>
+      ${tr.map(({m, r}) => `<tr><td>${esc(mname(m.key))}</td><td>${esc(r.auto.suspect ? "?" : r.auto.start_side || "not seen")}</td><td class="n">${f1(r.auto.distance)}</td>
+      <td>${esc(r.auto.furthest || "–")}</td><td class="n">${f1(r.auto_fuel)}</td><td class="n">${f0((r.auto.coverage || 0) * 100)} %</td></tr>`).join("")}
+      </tbody></table></div><p class="note">Start side as its drivers see it.</p></section>
+  </div>
+  <section class="panel" style="margin-top:14px"><h2>Match by match</h2><div class="scroll"><table><thead><tr>
+    <th>Match</th><th>Alliance</th><th class="n">FUEL</th><th>Role</th><th class="n">Top m/s</th><th class="n">Cycles</th><th class="n">Tracked</th><th class="n">Bumper read</th></tr></thead><tbody>
+    ${tr.map(({m, r}) => `<tr><td><a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a></td><td><span class="pill ${r.alliance}">${r.alliance}</span></td>
+      <td class="n">${f1(r.fuel)}</td><td>${esc(roleTxt(r))}${r.idle_from ? ` <span class="pill warn">stopped ${f0(r.idle_from)} s</span>` : ""}</td>
+      <td class="n">${f1(r.top_speed)}</td><td class="n">${f0(r.cycles)}</td><td class="n">${f0(r.coverage)} %</td><td class="n">${f0(r.named_pct)} %${(r.named_pct ?? 0) < 50 ? ` <span class="pill warn" title="Its bumper number was read in under half the frames: the name comes from elimination (the only robot of its alliance left), so check this match's video before trusting it.">by elimination</span>` : ""}</td></tr>`).join("")}
+  </tbody></table></div><p class="note">Bumper read: share of frames where its number was read from the bumper. Under half, the robot was named by elimination.</p></section>
+  ${accuracy()}`;
+}
+
+function viewMatch(key) {
+  const m = matchByKey[key];
+  if (!m) return notFound();
+  const side = a => m.robots.filter(r => r.alliance === a);
+  let autos = "";
+  for (const r of m.robots) {
+    if (r.auto.suspect || !r.auto.path.length) continue;
+    // drawn on the real field: blue as is, red turned back
+    const p = r.alliance === "blue" ? r.auto.path : r.auto.path.map(q => [q[0], W - q[1], H - q[2]]);
+    autos += pathSvg(p, r.alliance === "blue" ? "var(--blue)" : "var(--red)", r.team);
+  }
+  const top = Math.max(10, ...m.fuel.map(f => Math.max(f[1] || 0, f[2] || 0)));
+  const cw = 640, ch = 220, px = t => (40 + t / 163 * (cw - 50)).toFixed(1), py = v => (ch - 24 - v / top * (ch - 40)).toFixed(1);
+  const line = (i, c) => `<polyline points="${m.fuel.map(f => `${px(f[0])},${py(f[i] || 0)}`).join(" ")}" fill="none" stroke="${c}" stroke-width="2.5"/>`;
+  let chart = `<svg viewBox="0 0 ${cw} ${ch}" style="width:100%;height:auto" role="img" aria-label="FUEL over time">`;
+  for (const t of [0, 20, 23, 33, 58, 83, 108, 133, 163]) chart += `<line x1="${px(t)}" y1="12" x2="${px(t)}" y2="${ch - 24}" stroke="var(--line)"/>`;
+  for (const [t, l] of [[0, "AUTO"], [33, "S1"], [58, "S2"], [83, "S3"], [108, "S4"], [133, "END"]]) chart += `<text x="${(+px(t) + 4).toFixed(1)}" y="${ch - 8}" font-size="11" fill="var(--muted)">${l}</text>`;
+  for (let v = 0; v <= top; v += Math.ceil(top / 4 / 10) * 10) chart += `<text x="34" y="${(+py(v) + 4).toFixed(1)}" font-size="11" text-anchor="end" fill="var(--muted)">${v}</text>`;
+  chart += line(1, "var(--blue)") + line(2, "var(--red)") + "</svg>";
+  const table = a => `<div class="scroll"><table><thead><tr><th>Team</th><th class="n">FUEL</th><th class="n">AUTO</th><th>Role</th><th class="n">Top m/s</th><th class="n">Tracked</th></tr></thead><tbody>
+    ${side(a).map(r => `<tr><td><a href="#team-${r.team}">${r.team}</a></td><td class="n">${f1(r.fuel)}</td><td class="n">${f1(r.auto_fuel)}</td>
+    <td>${esc(roleTxt(r))}</td><td class="n">${f1(r.top_speed)}</td><td class="n">${f0(r.coverage)} %${(r.named_pct ?? 0) < 50 ? ` <span class="pill warn" title="Bumper number read in under half the frames: named by elimination">by elimination</span>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  const sus = m.robots.filter(r => r.auto.suspect);
+  app.innerHTML = `<nav class="top"><a href="#">← All robots</a></nav>
+  <h1>${esc(mname(m.key))}</h1><p class="sub">${esc(m.key)}</p>
+  <div class="score"><div class="side blue"><div class="lbl">Blue FUEL</div><div class="big">${f0(m.result.blue_fuel)}</div><div class="det">score ${f0(m.result.blue)}</div></div>
+  <div class="side red"><div class="lbl">Red FUEL</div><div class="big">${f0(m.result.red_fuel)}</div><div class="det">score ${f0(m.result.red)}</div></div></div>
+  <div class="grid g2">
+    <section class="panel"><h3>AUTO paths</h3>${field(autos, {label: "AUTO paths of all six robots"})}<div class="legend"><span>○ start · ● where it was when AUTO ended</span></div>
+    ${sus.length ? `<p class="flag">Not drawn: ${sus.map(r => r.team).join(", ")} (its track starts on the other half: another robot's).</p>` : ""}</section>
+    <section class="panel"><h3>FUEL over the match</h3>${chart}<p class="note">The score board's FUEL counters, once a second.</p></section>
+  </div>
+  <div class="grid g2" style="margin-top:14px"><section class="panel"><h2 style="color:var(--blue)">Blue</h2>${table("blue")}</section>
+  <section class="panel"><h2 style="color:var(--red)">Red</h2>${table("red")}</section></div>`;
+}
+
+function accuracy() {
+  return `<section class="panel acc" style="margin-top:14px"><h2>How far to trust it</h2><div class="scroll"><table><thead><tr><th>What</th><th>Quality</th><th>Why</th></tr></thead><tbody>
+  ${D.accuracy.map(([w, q, why]) => `<tr><td>${esc(w)}</td><td><span class="pill ${q === "Good" ? "role" : "warn"}">${esc(q)}</span></td><td>${esc(why)}</td></tr>`).join("")}
+  </tbody></table></div></section>`;
+}
+function notFound() { app.innerHTML = `<nav class="top"><a href="#">← All robots</a></nav><h1>Not found</h1>`; }
+function route() {
+  const h = location.hash.slice(1);
+  if (h.startsWith("team-")) viewTeam(h.slice(5));
+  else if (h.startsWith("match-")) viewMatch(h.slice(6));
+  else viewIndex();
+  window.scrollTo(0, 0);
+}
+const app = document.getElementById("app");
+addEventListener("hashchange", route); route();
+</script>

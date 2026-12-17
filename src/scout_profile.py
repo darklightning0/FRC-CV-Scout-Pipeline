@@ -238,6 +238,58 @@ def primary_secondary(primary: str, windows: list[dict]) -> dict:
     return {"role": primary, "secondary": sec, "shares": shares, "why": why, "idle_from": idle_from}
 
 
+AUTO_PATH_STEP = 0.5          # s between the auto path's points
+AUTO_FUEL_UNTIL = 23.0        # FUEL counted for AUTO: counter rises until TELEOP starts (balls still flying at 0:00 land in the pause)
+AUTO_START_WITHIN = 3.0       # the start spot is the first sample in this many seconds (else unknown)
+
+
+def side_label(alliance: str, y: float, field_h: float) -> str:
+    """Left, centre or right third of the field as that alliance's drivers see it (blue looks along +x, so left is high y)."""
+    f = y / field_h if alliance == "blue" else 1.0 - y / field_h
+    return "left" if f > 2 / 3 else ("right" if f < 1 / 3 else "centre")
+
+
+def auto_summary(records: list[dict], alliance: str, field, events: Optional[list] = None, team: Optional[str] = None,
+                 auto_len: float = 20.0) -> dict:
+    """What a robot did in AUTO: where it started (and which third, from its drivers' side), its path every AUTO_PATH_STEP s, where it
+    ended, how far it drove, the furthest zone it reached and the hub lines it crossed (trench or bump), and the FUEL credited to it from
+    counter rises before TELEOP. coverage: share of AUTO's 0.1 s steps with a sample."""
+    r = sorted((q for q in records if q["time_sec"] <= auto_len + 1e-6), key=lambda q: q["time_sec"])
+    out = {"coverage": 0.0, "start": None, "start_side": None, "end": None, "path": [], "distance_m": 0.0,
+           "furthest_zone": None, "crossings": {"trench": 0, "bump": 0, "other": 0}, "fuel": 0.0}
+    for e in events or []:
+        if e.get("t", 1e9) < AUTO_FUEL_UNTIL and team is not None:
+            out["fuel"] += float((e.get("credit") or {}).get(str(team), 0.0))
+    out["fuel"] = round(out["fuel"], 1)
+    if not r:
+        return out
+    t = np.array([q["time_sec"] for q in r]); x = np.array([q["x_m"] for q in r]); y = np.array([q["y_m"] for q in r])
+    steps = np.arange(0.0, auto_len + 1e-6, 0.1)
+    near = np.abs(t[np.clip(np.searchsorted(t, steps), 0, len(t) - 1)] - steps) <= 0.1
+    out["coverage"] = round(float(near.mean()), 3)
+    if t[0] <= AUTO_START_WITHIN:
+        out["start"] = [round(float(x[0]), 2), round(float(y[0]), 2)]
+        out["start_side"] = side_label(alliance, float(y[0]), field.h)
+        own_half = x[0] < field.w / 2 if alliance == "blue" else x[0] > field.w / 2
+        if not own_half:        # robots start in their own alliance's half: this is another robot's track (a name swap early on)
+            out["start_suspect"] = "starts on the other alliance's half: likely another robot's track"
+    out["end"] = [round(float(x[-1]), 2), round(float(y[-1]), 2)]
+    for ts in np.arange(0.0, auto_len + 1e-6, AUTO_PATH_STEP):
+        k = int(np.argmin(np.abs(t - ts)))
+        if abs(t[k] - ts) <= AUTO_PATH_STEP / 2:
+            out["path"].append([round(float(ts), 1), round(float(x[k]), 2), round(float(y[k]), 2)])
+    gap = np.diff(t) <= 0.5
+    out["distance_m"] = round(float(np.sum(np.hypot(np.diff(x), np.diff(y))[gap])), 1)
+    rank = {"own": 0, "neutral": 1, "opp": 2}
+    out["furthest_zone"] = max((_zone(field, alliance, float(v)) for v in x), key=rank.get)
+    for hx in field.hub_x:
+        side = np.sign(x - hx)
+        for i in range(1, len(x)):
+            if gap[i - 1] and side[i] != side[i - 1] and side[i] != 0 and side[i - 1] != 0:
+                out["crossings"][field.lane((y[i] + y[i - 1]) / 2)] += 1
+    return out
+
+
 def twin_drive(p: dict) -> dict:
     """The twin's drive numbers this robot showed (robot_gym profiles' "drive")."""
     out = {}

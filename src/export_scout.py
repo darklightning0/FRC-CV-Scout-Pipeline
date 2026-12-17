@@ -13,7 +13,7 @@ x = 0; times are match seconds, AUTO 0-20, TELEOP from 23, end at 163):
   format "ordinate2d-scout", version 1, field, frame "wpilib", dt 0.1,
   match_key, event_key, time_base, source {...},
   teams [{team, alliance, quality {...}, profile {...}, role {role, why},
-          drive {maxSpeed, maxAccel}}],
+          drive {maxSpeed, maxAccel}, auto {...} (scout_profile.auto_summary)}],
   frames [{t, p (period), a [blue, red] hubs active, s [blue, red] score,
            f [blue, red] FUEL scored,
            r [per team, in teams' order: [x, y, course, q] or null]}],
@@ -35,7 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-from scout_profile import classify, primary_secondary, profile, role_timeline, twin_drive
+from scout_profile import auto_summary, classify, primary_secondary, profile, role_timeline, twin_drive
 from telemetry_clean import (AUTO_LEN, DEFAULT_FIELD_ID, END_GAME_START, MATCH_LEN, TELEOP_START,
                              load_field)
 
@@ -121,7 +121,8 @@ def build(tel: dict, shooters: dict | None = None) -> dict:
         role = classify(p)
         teams.append({"team": t, "alliance": a, "quality": tel.get("quality", {}).get(t, {}),
                       "profile": p, "role": role, "roles": {**primary_secondary(role["role"], windows), "timeline": windows},
-                      "drive": twin_drive(p)})
+                      "drive": twin_drive(p),
+                      "auto": auto_summary(tel["teams"][t], a, field, (tel.get("shots") or {}).get("events", []), t, AUTO_LEN)})
         if t in (shooters or {}):
             teams[-1]["shooter"] = {"kind": shooters[t], "source": "marked"}
     samplers = [_sampler(sorted(tel["teams"][t], key=lambda r: r["time_sec"])) for t in order]

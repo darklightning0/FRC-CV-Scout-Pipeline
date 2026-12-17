@@ -138,4 +138,13 @@ result {blue, red, blue_fuel, red_fuel}
   - `idle_from`: the match time from which it stood still to the end (three or more idle stretches at the end: broken, stuck), else null;
   - `timeline`: [{t0, t1, role, why}] per 10 s. A stretch is idle (moving under 25 %, no FUEL), defender or stealer (half of it in the opponent's zone, their hub on or off), cycler (FUEL credited in it), passer (half in the neutral zone, no FUEL, and not home within 10 s after; a cycler collecting there goes home to shoot), else cycler.
   - The primary is not the vote of the stretches: defending comes in short bursts that a vote misses.
+- `auto` (added 2026-12-17; `scout_profile.auto_summary`), what the robot did in AUTO:
+  - `start` [x, y], from the first sample within 3 s, else null;
+  - `start_side`: left, centre or right third, as its drivers see it;
+  - `start_suspect`, present only when it starts on the other alliance's half (another robot's track, a name swap early on);
+  - `end` [x, y] and `path` [[t, x, y]] every 0.5 s;
+  - `distance_m`;
+  - `furthest_zone` (own, neutral, opp) and `crossings` {trench, bump, other} past the hub lines;
+  - `fuel`: the FUEL credited to it from counter rises before TELEOP (23 s);
+  - `coverage`: the share of AUTO's 0.1 s steps with a sample.
 - `drive` holds the twin's `maxSpeed` and `maxAccel` as measured. `robot_gym` adds a 25 % margin for a ghost.
