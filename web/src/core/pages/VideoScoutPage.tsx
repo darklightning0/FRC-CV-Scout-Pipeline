@@ -10,7 +10,7 @@ const VIEWS = /^(season|predict|team-\d+|match-[\w-]+)$/;
 export default function VideoScoutPage() {
   const [params] = useSearchParams();
   const view = params.get("view") || "";
-  const src = `/scout/index.html${VIEWS.test(view) ? `#${view}` : ""}`;
+  const src = `/scout/${VIEWS.test(view) ? `#${view}` : ""}`;
   return (
     <iframe
       key={src}
