@@ -6,10 +6,13 @@ Every number comes from the "ordinate2d-scout" files (export_scout.py). This scr
   * per team: FUEL per match (all of it and in AUTO), role, speed, cycles, zones, routes; its AUTO paths, where it was when its FUEL
     went in (shooting spots), and where it spent the match (a heat map), every match drawn from the robot's own side (red turned 180°);
   * per match: the score, each robot's line, the six AUTO paths and both alliances' FUEL over time.
-What is not detected (the climb, a shooter's kind unless the team marked it) says so on the page. The accuracy notes are the hand-mark
+Season numbers (every 2026 Turkish regional: matches, wins, climbs, FUEL and OPR ratings) and a match predictor come from The Blue
+Alliance's results (tba_results.py, predict.py), with the predictor's backtest. What is not detected (a shooter's kind unless the team
+marked it) says so on the page. The accuracy notes are the hand-mark
 checks recorded in RobotDetector's docs and Ordinate 2D's changelog.
 
-The page is one HTML file with its data inside: open it from disk, or publish it as it is. Routes: #team-<number>, #match-<key>.
+The page is one HTML file with its data inside: open it from disk, or publish it as it is. Routes: #team-<number>, #match-<key>,
+#predict, #season.
 """
 from __future__ import annotations
 
@@ -32,7 +35,9 @@ ACCURACY = [
      "it is another robot's track."),
     ("Shooting spots", "Approximate", "Where the robot was in the 3 s before each FUEL it was credited with."),
     ("Role", "Fair", "Written rules; 10 of 11 hand-marked robots agreed."),
-    ("Climb", "Not detected", "Not read from video yet."),
+    ("Climb", "Exact (field)", "From the field system's record of each driver station's TOWER level (The Blue Alliance), not from video."),
+    ("Season numbers and predictions", "Fair", "From every 2026 Turkish regional's results (The Blue Alliance). FUEL is counted per alliance, "
+     "so a robot's FUEL rating is a share worked out over its matches; the prediction's backtest is on the page."),
     ("Shooter kind", "Only if marked", "Turret or fixed only when the team marked it; not detected from video."),
 ]
 
@@ -93,6 +98,46 @@ def match_view(sc: dict, field: dict) -> dict:
     return out
 
 
+def season() -> dict | None:
+    """Every team's season numbers from the cached TBA results (tba_results.py), the predictor's ratings at the end of the season,
+    and its backtest; None when nothing is cached."""
+    import predict as P
+    import tba_results as T
+    events = T.load()
+    if not events:
+        return None
+    opr, parts = P.Opr(), P.Parts()
+    rec = defaultdict(lambda: {"events": [], "played": 0, "won": 0, "fuel": [], "auto_l1": 0, "end": {"Level1": 0, "Level2": 0, "Level3": 0}})
+    for e, m in P.ordered(events):
+        opr.update(m); parts.update(m)
+        for c, o in (("red", "blue"), ("blue", "red")):
+            al = m[c]
+            for i, t in enumerate(al["teams"]):
+                r = rec[t]
+                if e not in r["events"]:
+                    r["events"].append(e)
+                r["played"] += 1
+                r["won"] += m["winner"] == c
+                r["fuel"].append(al["fuel"])
+                r["auto_l1"] += al["tower_auto"][i] == "Level1"
+                lv = al["tower_end"][i]
+                if lv in r["end"]:
+                    r["end"][lv] += 1
+    teams = {}
+    for t, r in rec.items():
+        teams[t] = {"events": r["events"], "played": r["played"], "won": r["won"], "alliance_fuel": round(sum(r["fuel"]) / len(r["fuel"]), 1),
+                    "auto_l1": r["auto_l1"], "end": r["end"], "opr": round(float(opr.x[opr.idx[t]]), 1),
+                    "fuel_rating": round(parts._f(t), 1), "tower_rating": round(parts._t(t), 1)}
+    first, second = P.halves(events)
+    sig = P.sigmas(events)
+    bt, _ = P.backtest([P.Opr(), P.Parts(), P.Blend()], events, set(second), sig)
+    return {"teams": teams, "events": {e: d["name"] for e, d in events.items()},
+            "model": {"opr_mean": round(float(opr.mean), 1), "fuel_mean": round(parts.sum_f / parts.n_f, 1),
+                      "tower_mean": round(parts.sum_t / parts.n_t, 1), "foul_mean": round(parts.sum_foul / parts.n_foul, 1),
+                      "sigma": sig["blend"]},
+            "backtest": {"tuned_on": [events[e]["name"] for e in first], "tested_on": [events[e]["name"] for e in second], "models": bt}}
+
+
 def build(paths: list[str]) -> dict:
     field = json.loads((ROOT / "config" / "fields" / "2026-welded.json").read_text())
     matches = []
@@ -111,7 +156,7 @@ def build(paths: list[str]) -> dict:
     elems = [{"name": e["name"], "kind": e["kind"], "x0": e["x0"], "x1": e["x1"], "y0": e["y0"], "y1": e["y1"]}
              for e in field["elements"] if e["name"] in ("Hub", "Bump", "Trench leg", "Tower floor plate", "Depot")]
     return {"field": {"w": field["w"], "h": field["h"], "elements": elems, "lines": field["lines"], "cell": HEAT_CELL},
-            "matches": matches, "teams": dict(teams), "accuracy": ACCURACY}
+            "matches": matches, "teams": dict(teams), "accuracy": ACCURACY, "season": season()}
 
 
 def main(argv=None):
