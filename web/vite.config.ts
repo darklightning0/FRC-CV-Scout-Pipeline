@@ -51,6 +51,8 @@ export default defineConfig(({ mode }) => ({
         // Avoid workbox terser crashes in some environments; esbuild is enough for SW minify
         mode: 'development',
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB (increase from default 2 MB)
+        // the Video Scout pages are their own HTML (public/scout/, RobotDetector scout_site.py), never the app's index
+        navigateFallbackDenylist: [/^\/scout\//, /^\/api-proxy/, /^\/cv-api/],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.destination === "document",

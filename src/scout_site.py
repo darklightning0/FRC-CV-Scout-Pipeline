@@ -26,6 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = Path(__file__).resolve().parent / "scout_site_template.html"
 HEAT_CELL = 0.5          # m: heat map cell
+FLIGHT_S = 1.0            # s: a shot's flight into the hub (the robot's place this long before the ball went in)
+SPOT_CELL = 0.4           # m: shots from within one cell drawn as one circle
 SPOT_WINDOW = (-3.0, -0.3)   # s before a counter rise: where the robot was when its FUEL went in (shots.WINDOW)
 
 ACCURACY = [
@@ -51,7 +53,7 @@ def _r(v, n=2):
     return None if v is None else round(float(v), n)
 
 
-def match_view(sc: dict, field: dict) -> dict:
+def match_view(sc: dict, field: dict, balls: list | None = None) -> dict:
     w, h = field["w"], field["h"]
     teams = sc["teams"]
     frames = sc["frames"]
@@ -63,9 +65,23 @@ def match_view(sc: dict, field: dict) -> dict:
     for i, t in enumerate(teams):
         p, a, au = t.get("profile") or {}, t["alliance"], t.get("auto") or {}
         roles = t.get("roles") or {}
-        # where it was when its FUEL went in
-        spots = []
-        for e in sc.get("events", []):
+        # where it shot from: each tracked ball credited to it (track_credit), the robot's place FLIGHT_S before the ball went in;
+        # without that file, its place in the 3 s before each counter rise it was credited with (smeared along its path)
+        spots, spots_from = [], "rises"
+        if balls is not None:
+            spots_from = "balls"
+            cells = defaultdict(float)
+            for b in balls:
+                c = (b.get("share") or {}).get(str(t["team"]), 0.0)
+                if c <= 0:
+                    continue
+                k = int(round((b["t"] - FLIGHT_S) / dt))
+                q = frames[k]["r"][i] if 0 <= k < len(frames) else None
+                if q:
+                    mx, my = _mirror(a, q[0], q[1], w, h)
+                    cells[(round(mx / SPOT_CELL), round(my / SPOT_CELL))] += c
+            spots = [[_r(cx * SPOT_CELL), _r(cy * SPOT_CELL), _r(n, 1)] for (cx, cy), n in cells.items()]
+        for e in (sc.get("events", []) if balls is None else []):
             c = (e.get("credit") or {}).get(str(t["team"]), 0.0)
             if c < 0.25:
                 continue
@@ -93,8 +109,9 @@ def match_view(sc: dict, field: dict) -> dict:
             "shooter": (t.get("shooter") or {}).get("kind"),
             "auto": {"start_side": au.get("start_side"), "distance": au.get("distance_m"), "furthest": au.get("furthest_zone"),
                      "crossings": au.get("crossings"), "coverage": au.get("coverage"), "suspect": au.get("start_suspect"),
+                     "hidden": bool(au.get("start_hidden")),
                      "path": path},
-            "spots": spots, "heat": [[x, y, n] for (x, y), n in heat.items()],
+            "spots": spots, "spots_from": spots_from, "heat": [[x, y, n] for (x, y), n in heat.items()],
         })
     return out
 
@@ -175,7 +192,9 @@ def build(paths: list[str]) -> dict:
         sc = json.loads(Path(p).read_text())
         if sc.get("format") != "ordinate2d-scout":
             continue
-        mv = match_view(sc, field)
+        tc = Path(p).with_name(Path(p).name.replace("scout_", "track_credit_"))
+        balls = json.loads(tc.read_text()).get("credited") if tc.exists() else None
+        mv = match_view(sc, field, balls)
         mv["field"] = fres.get(tba_key(mv["key"]))
         matches.append(mv)
     keys = [m["key"] for m in matches]

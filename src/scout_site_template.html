@@ -102,12 +102,24 @@ function field(inner, opts = {}) {
   return s + inner + "</svg>";
 }
 
-function pathSvg(p, color, label) {
+function pathSvg(p, color, label, hidden) {
   if (!p.length) return "";
-  const pts = p.map(q => `${X(q[1])},${Y(q[2])}`).join(" ");
+  const seen = hidden ? p.slice(1) : p;                  // hidden: the first point is inferred (under the trench), drawn dashed
+  // the line breaks where the robot was not seen for over 0.75 s (or a step needs over 6 m/s: the track jumped): a faint dotted
+  // line joins the two ends, so a lost stretch is not drawn as a drive
+  const runs = [[]], lost = [];
+  seen.forEach((q, i) => {
+    const pr = seen[i - 1];
+    if (pr && (q[0] - pr[0] > 0.75 || Math.hypot(q[1] - pr[1], q[2] - pr[2]) > 6 * Math.max(q[0] - pr[0], 0.5))) {
+      runs.push([]); lost.push([pr, q]);
+    }
+    runs[runs.length - 1].push(`${X(q[1])},${Y(q[2])}`);
+  });
   const a = p[0], b = p[p.length - 1];
-  let s = `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>`;
-  s += `<circle cx="${X(a[1])}" cy="${Y(a[2])}" r="8" fill="var(--panel)" stroke="${color}" stroke-width="4"/>`;
+  let s = hidden && p.length > 1 ? `<line x1="${X(a[1])}" y1="${Y(a[2])}" x2="${X(p[1][1])}" y2="${Y(p[1][2])}" stroke="${color}" stroke-width="3" stroke-dasharray="6 6" opacity=".9"/>` : "";
+  for (const [u, v] of lost) s += `<line x1="${X(u[1])}" y1="${Y(u[2])}" x2="${X(v[1])}" y2="${Y(v[2])}" stroke="${color}" stroke-width="2" stroke-dasharray="2 7" opacity=".45"/>`;
+  for (const r of runs) if (r.length > 1) s += `<polyline points="${r.join(" ")}" fill="none" stroke="${color}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>`;
+  if (a[0] <= 0.5) s += `<circle cx="${X(a[1])}" cy="${Y(a[2])}" r="8" fill="var(--panel)" stroke="${color}" stroke-width="4"/>`;   // no circle: not seen at the start
   s += `<circle cx="${X(b[1])}" cy="${Y(b[2])}" r="6" fill="${color}"/>`;
   if (label) s += `<text x="${X(a[1])}" y="${(+Y(a[2]) - 13).toFixed(1)}" text-anchor="middle" font-size="18" font-family="Barlow Condensed,sans-serif" font-weight="700" fill="${color}">${esc(label)}</text>`;
   return s;
@@ -253,7 +265,7 @@ function viewTeam(team) {
   let autos = "", spots = "", heat = "", legend = "";
   tr.forEach(({m, r}, i) => {
     const c = COL[i % COL.length];
-    autos += r.auto.suspect ? "" : pathSvg(r.auto.path, c);
+    autos += r.auto.suspect ? "" : pathSvg(r.auto.path, c, "", r.auto.hidden);
     for (const s of r.spots) spots += `<circle cx="${X(s[0])}" cy="${Y(s[1])}" r="${(4 + 5 * Math.sqrt(s[2])).toFixed(1)}" fill="${c}" fill-opacity=".45" stroke="${c}" stroke-width="1.5"/>`;
     legend += `<span><i style="background:${c}"></i>${esc(mname(m.key))}</span>`;
   });
@@ -281,10 +293,10 @@ function viewTeam(team) {
   ${seasonTiles(team)}
   <div class="grid g2">
     <section class="panel"><h3>AUTO paths</h3>${field(autos, {label: "AUTO paths", own: true})}
-      <div class="legend">${legend}<span>○ start · ● end</span></div>
+      <div class="legend">${legend}<span>○ start · ● end · dashed: hidden under the trench, start inferred from its starting line · dotted: not seen · no ○: first seen later</span></div>
       ${sus.length ? `<p class="flag">Not drawn: ${sus.map(x => esc(mname(x.m.key))).join(", ")}, whose track starts on the other half (another robot's track).</p>` : ""}</section>
     <section class="panel"><h3>Where its FUEL went in from</h3>${field(spots, {label: "shooting spots", own: true})}
-      <div class="legend">${legend}<span>bigger: more FUEL</span></div><p class="note">Where the robot was in the 3 s before each FUEL credited to it.</p></section>
+      <div class="legend">${legend}<span>bigger: more FUEL</span></div><p class="note">${tr.some(x => x.r.spots_from === "balls") ? "Where the robot was 1 s before each tracked ball it shot went in (bigger: more balls from there)." : "Where the robot was in the 3 s before each FUEL credited to it."}</p></section>
     <section class="panel"><h3>Where it spent the match</h3>${field(heat, {label: "heat map", own: true})}<p class="note">All matches, 0.5 m cells; the stronger the colour, the longer it was there. Its own alliance zone is shaded.</p></section>
     <section class="panel"><h3>AUTO in each match</h3><div class="scroll"><table><thead><tr><th>Match</th><th>Start</th><th class="n">Driven m</th><th>Reached</th><th class="n">FUEL</th><th class="n">Seen</th></tr></thead><tbody>
       ${tr.map(({m, r}) => `<tr><td>${esc(mname(m.key))}</td><td>${esc(r.auto.suspect ? "?" : r.auto.start_side || "not seen")}</td><td class="n">${f1(r.auto.distance)}</td>
@@ -309,7 +321,7 @@ function viewMatch(key) {
     if (r.auto.suspect || !r.auto.path.length) continue;
     // drawn on the real field: blue as is, red turned back
     const p = r.alliance === "blue" ? r.auto.path : r.auto.path.map(q => [q[0], W - q[1], H - q[2]]);
-    autos += pathSvg(p, r.alliance === "blue" ? "var(--blue)" : "var(--red)", r.team);
+    autos += pathSvg(p, r.alliance === "blue" ? "var(--blue)" : "var(--red)", r.team, r.auto.hidden);
   }
   const top = Math.max(10, ...m.fuel.map(f => Math.max(f[1] || 0, f[2] || 0)));
   const cw = 640, ch = 220, px = t => (40 + t / 163 * (cw - 50)).toFixed(1), py = v => (ch - 24 - v / top * (ch - 40)).toFixed(1);
@@ -329,7 +341,7 @@ function viewMatch(key) {
     return `<div class="side ${a}"><div class="lbl">${a === "blue" ? "Blue" : "Red"} FUEL</div><div class="big">${f0(fd ? fd.fuel : m.result[a + "_fuel"])}</div>
     <div class="det">${fd ? `score ${fd.score} · field's count; the video read ${f0(m.result[a + "_fuel"])}` : `score ${f0(m.result[a])} · read from video`}</div></div>`; }).join("")}</div>
   <div class="grid g2">
-    <section class="panel"><h3>AUTO paths</h3>${field(autos, {label: "AUTO paths of all six robots"})}<div class="legend"><span>○ start · ● where it was when AUTO ended</span></div>
+    <section class="panel"><h3>AUTO paths</h3>${field(autos, {label: "AUTO paths of all six robots"})}<div class="legend"><span>○ start · ● where it was when AUTO ended · dashed: hidden under the trench, start inferred · dotted: not seen</span></div>
     ${sus.length ? `<p class="flag">Not drawn: ${sus.map(r => r.team).join(", ")} (its track starts on the other half: another robot's).</p>` : ""}</section>
     <section class="panel"><h3>FUEL over the match</h3>${chart}<p class="note">The score board's FUEL counters, once a second.</p></section>
   </div>

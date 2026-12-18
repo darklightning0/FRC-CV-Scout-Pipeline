@@ -241,6 +241,7 @@ def primary_secondary(primary: str, windows: list[dict]) -> dict:
 AUTO_PATH_STEP = 0.5          # s between the auto path's points
 AUTO_FUEL_UNTIL = 23.0        # FUEL counted for AUTO: counter rises until TELEOP starts (balls still flying at 0:00 land in the pause)
 AUTO_START_WITHIN = 3.0       # the start spot is the first sample in this many seconds (else unknown)
+HALF_ROBOT = 0.45             # m: a robot's centre behind its starting line when it starts touching it
 
 
 def side_label(alliance: str, y: float, field_h: float) -> str:
@@ -278,8 +279,23 @@ def auto_summary(records: list[dict], alliance: str, field, events: Optional[lis
         k = int(np.argmin(np.abs(t - ts)))
         if abs(t[k] - ts) <= AUTO_PATH_STEP / 2:
             out["path"].append([round(float(ts), 1), round(float(x[k]), 2), round(float(y[k]), 2)])
+    # A robot that starts under its trench is hidden from the camera: it is first seen after AUTO began, already past its starting
+    # line (Bosphorus Final 1: two of six robots first seen at 0.2 s, about 1 m past the line). It started at the line, at the
+    # same y: the start is put there and marked inferred (the first segment is drawn dashed), the first sighting kept.
+    line = field.blue_zone_x if alliance == "blue" else field.red_zone_x
+    sign = 1.0 if alliance == "blue" else -1.0
+    if (out["start"] and not out.get("start_suspect") and t[0] > 0.05 and sign * (x[0] - line) > 0.3
+            and field.lane(float(y[0])) == "trench"):
+        inferred = [round(line - sign * HALF_ROBOT, 2), round(float(y[0]), 2)]
+        out["start_seen"] = [round(float(t[0]), 2), round(float(x[0]), 2), round(float(y[0]), 2)]
+        out["start"] = inferred
+        out["start_hidden"] = "under the trench at the start: the start is its starting line at the y it came out at"
+        if out["path"] and out["path"][0][0] == 0.0:
+            out["path"][0] = [round(float(max(t[0], 0.1)), 1), out["path"][0][1], out["path"][0][2]]
+        out["path"].insert(0, [0.0, *inferred])
+        out["distance_m"] += round(float(np.hypot(x[0] - inferred[0], y[0] - inferred[1])), 1)
     gap = np.diff(t) <= 0.5
-    out["distance_m"] = round(float(np.sum(np.hypot(np.diff(x), np.diff(y))[gap])), 1)
+    out["distance_m"] = round(out["distance_m"] + float(np.sum(np.hypot(np.diff(x), np.diff(y))[gap])), 1)
     rank = {"own": 0, "neutral": 1, "opp": 2}
     out["furthest_zone"] = max((_zone(field, alliance, float(v)) for v in x), key=rank.get)
     for hx in field.hub_x:

@@ -133,9 +133,16 @@ def scout_files(out_root: Path, skip_glob: str) -> list[Path]:
     return files
 
 
+WEB_COPY = ROOT / "web" / "public" / "scout" / "index.html"   # the Hunter Eyes app's Video Scout page (web/src/core/pages/VideoScoutPage.tsx)
+
+
 def build_site(files):
     r = subprocess.run([PY, "src/scout_site.py", *map(str, files)], cwd=ROOT, capture_output=True, text=True)
     print(r.stdout[-2000:], r.stderr[-2000:])
+    if r.returncode == 0:
+        WEB_COPY.parent.mkdir(parents=True, exist_ok=True)
+        WEB_COPY.write_bytes((ROOT / "outputs" / "scout_site" / "index.html").read_bytes())
+        print(f"copied into the app: {WEB_COPY.relative_to(ROOT)}")
     return r.returncode == 0
 
 

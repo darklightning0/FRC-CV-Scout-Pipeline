@@ -36,3 +36,21 @@ def test_a_start_on_the_other_half_is_flagged():
     recs = [{"time_sec": k * 0.1, "x_m": 3.4, "y_m": 2.4} for k in range(50)]
     assert "start_suspect" in SP.auto_summary(recs, "red", load_field(), [], "10213")
     assert "start_suspect" not in SP.auto_summary(recs, "blue", load_field(), [], "5883")
+
+
+def test_a_robot_hidden_under_the_trench_starts_at_its_line():
+    # blue, first seen 0.2 s into AUTO already past its starting line, in the trench lane (high y): it started at the line
+    f = load_field()
+    recs = [{"time_sec": 0.2 + k * 0.1, "x_m": 4.9 + 0.2 * k, "y_m": 7.5} for k in range(0, 50)]
+    a = SP.auto_summary(recs, "blue", f)
+    assert a["start_hidden"]
+    assert a["start"] == [round(f.blue_zone_x - SP.HALF_ROBOT, 2), 7.5]
+    assert a["start_seen"][:2] == [0.2, 4.9]
+    assert a["path"][0] == [0.0, *a["start"]] and a["path"][1][1] == 4.9
+
+
+def test_a_robot_seen_at_the_start_keeps_its_start():
+    f = load_field()
+    recs = [{"time_sec": k * 0.1, "x_m": 3.5 + 0.2 * k, "y_m": 7.5} for k in range(0, 50)]
+    a = SP.auto_summary(recs, "blue", f)
+    assert "start_hidden" not in a and a["start"] == [3.5, 7.5]

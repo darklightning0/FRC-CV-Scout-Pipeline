@@ -9,7 +9,8 @@ function getProxyPaths(): string[] {
   return ['/api-proxy', '/.netlify/functions/api-proxy'];
 }
 
-const DEFAULT_FIRST_AUTH = 'ZGFya2xpZ2h0bmluZzoyMDQ0ZmE1YS04MDE5LTQ5MTktOTM3Yy0wNjY0MWJiMGMyYWQ=';
+// No login in the browser bundle: the API proxy function adds the server's own key (FIRST_API_USERNAME / FIRST_API_TOKEN).
+const DEFAULT_FIRST_AUTH = '';
 
 function getFirstBasicAuth(): string {
   const directKey = (import.meta.env.VITE_FIRST_API_KEY as string | undefined) || '';

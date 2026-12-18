@@ -1,5 +1,5 @@
 import * as React from "react"
-import { LayoutDashboard, Settings, SquarePen } from "lucide-react"
+import { LayoutDashboard, ScanEye, Settings, SquarePen } from "lucide-react"
 
 // import { NavDocuments } from "@/core/components/dashboard/nav-documents"
 import { NavMain } from "@/core/components/dashboard/nav-main"
@@ -101,6 +101,25 @@ const data = {
           title: "Pick Lists",
           url: "/pick-list",
         }
+      ],
+    },
+    {
+      title: "Video Scout",
+      url: "#",
+      icon: ScanEye,
+      items: [
+        {
+          title: "Robots from Video",
+          url: "/video-scout",
+        },
+        {
+          title: "Season",
+          url: "/video-scout?view=season",
+        },
+        {
+          title: "Predict a Match",
+          url: "/video-scout?view=predict",
+        },
       ],
     },
     {

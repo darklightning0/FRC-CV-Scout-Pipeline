@@ -36,6 +36,7 @@ import QRDataTransferPage from "@/core/pages/QRDataTransferPage";
 // import MatchStrategyPage from "@/pages/MatchStrategyPage";
 // import { AutoScoringPage, TeleopScoringPage } from "@/pages/ScoringPage";
 import TeamStatsPage from "@/core/pages/TeamStatsPage";
+import VideoScoutPage from "@/core/pages/VideoScoutPage";
 import GlobalStatisticsPage from "@/core/pages/GlobalStatisticsPage";
 import StrategyOverviewPage from "@/core/pages/StrategyOverviewPage";
 import MatchStrategyPage from "@/core/pages/MatchStrategyPage";
@@ -139,6 +140,7 @@ function App() {
         {/* <Route path="/teleop-scoring" element={<TeleopScoringPage />} /> */}
         {/* <Route path="/endgame" element={<EndgamePage />} /> */}
         <Route path="/team-stats" element={<TeamStatsPage />} />
+        <Route path="/video-scout" element={<VideoScoutPage />} />
         <Route path="/statistics" element={<GlobalStatisticsPage />} />
         <Route path="/strategy-overview" element={<StrategyOverviewPage />} />
         <Route path="/match-strategy" element={<MatchStrategyPage />} />
