@@ -86,7 +86,7 @@ const f0 = v => v == null ? "–" : Math.round(v).toString();
 const X = x => (x * S).toFixed(1), Y = y => ((H - y) * S).toFixed(1);
 const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
 const matchByKey = Object.fromEntries(D.matches.map(m => [m.key, m]));
-const mname = k => k.replace(/^bosphorus_|^2026tuis2_/, "Bosphorus ").replace(/^youtube_w4VFZhjdEAE$/, "Yeditepe Q9")
+const mname = k => k.replace(/^bosphorus_|^2026tuis2_/, "Bosphorus ").replace(/^youtube_w4VFZhjdEAE$/, "Yeditepe Playoff 9").replace(/^2026tuis4_/, "Yeditepe ")
   .replace(/\bf1m(\d+)\b/, "Final $1").replace(/qm(\d+)/, "Qual $1").replace(/sf(\d+)m?\d*/, "Playoff $1").replace(/\bf(\d+)\b/, "Final $1");
 const roleTxt = r => r ? r.role + (r.secondary ? " + " + r.secondary : "") : "–";
 
@@ -325,8 +325,9 @@ function viewMatch(key) {
   const sus = m.robots.filter(r => r.auto.suspect);
   app.innerHTML = `${nav("")}
   <h1>${esc(mname(m.key))}</h1><p class="sub">${esc(m.key)}</p>
-  <div class="score"><div class="side blue"><div class="lbl">Blue FUEL</div><div class="big">${f0(m.result.blue_fuel)}</div><div class="det">score ${f0(m.result.blue)}</div></div>
-  <div class="side red"><div class="lbl">Red FUEL</div><div class="big">${f0(m.result.red_fuel)}</div><div class="det">score ${f0(m.result.red)}</div></div></div>
+  <div class="score">${["blue", "red"].map(a => { const fd = m.field && m.field[a];
+    return `<div class="side ${a}"><div class="lbl">${a === "blue" ? "Blue" : "Red"} FUEL</div><div class="big">${f0(fd ? fd.fuel : m.result[a + "_fuel"])}</div>
+    <div class="det">${fd ? `score ${fd.score} · field's count; the video read ${f0(m.result[a + "_fuel"])}` : `score ${f0(m.result[a])} · read from video`}</div></div>`; }).join("")}</div>
   <div class="grid g2">
     <section class="panel"><h3>AUTO paths</h3>${field(autos, {label: "AUTO paths of all six robots"})}<div class="legend"><span>○ start · ● where it was when AUTO ended</span></div>
     ${sus.length ? `<p class="flag">Not drawn: ${sus.map(r => r.team).join(", ")} (its track starts on the other half: another robot's).</p>` : ""}</section>

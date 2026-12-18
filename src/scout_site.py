@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -138,14 +139,45 @@ def season() -> dict | None:
             "backtest": {"tuned_on": [events[e]["name"] for e in first], "tested_on": [events[e]["name"] for e in second], "models": bt}}
 
 
+ALIASES = {"bosphorus": "2026tuis2", "youtube_w4VFZhjdEAE": "2026tuis4_sf9m1"}   # the names used before the batch runner (TBA lists that video for sf9)
+
+
+def tba_key(key: str) -> str:
+    """The TBA match key of a scout file's match key (bosphorus_qm30 -> 2026tuis2_qm30, bosphorus_sf5 -> 2026tuis2_sf5m1)."""
+    if key in ALIASES:
+        return ALIASES[key]
+    ev, _, rest = key.partition("_")
+    ev = ALIASES.get(ev, ev)
+    m = re.fullmatch(r"sf(\d+)", rest)
+    if m:
+        rest = f"sf{m.group(1)}m1"
+    m = re.fullmatch(r"f(\d+)", rest)
+    if m:
+        rest = f"f1m{m.group(1)}"
+    return f"{ev}_{rest}"
+
+
+def field_results() -> dict:
+    """{TBA match key: the field's score and FUEL per alliance}."""
+    import tba_results as T
+    out = {}
+    for d in T.load().values():
+        for m in d["matches"]:
+            out[m["key"]] = {a: {"score": m[a]["score"], "fuel": m[a]["fuel"], "teams": m[a]["teams"]} for a in ("blue", "red")}
+    return out
+
+
 def build(paths: list[str]) -> dict:
     field = json.loads((ROOT / "config" / "fields" / "2026-welded.json").read_text())
     matches = []
+    fres = field_results()
     for p in paths:
         sc = json.loads(Path(p).read_text())
         if sc.get("format") != "ordinate2d-scout":
             continue
-        matches.append(match_view(sc, field))
+        mv = match_view(sc, field)
+        mv["field"] = fres.get(tba_key(mv["key"]))
+        matches.append(mv)
     keys = [m["key"] for m in matches]
     if len(set(keys)) != len(keys):
         raise SystemExit(f"the same match twice: {keys}")
