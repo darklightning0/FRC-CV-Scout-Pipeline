@@ -1,0 +1,303 @@
+[
+{
+"team": "10202",
+"name": "NOVATRON",
+"city": "Beylikdüzü",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10203",
+"name": "LANCE",
+"city": "BEYOĞLU",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10236",
+"name": "REXTED",
+"city": "Maltepe",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10243",
+"name": "Yücel Boru ANATOLIAN WOLVES",
+"city": "Gebze",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10251",
+"name": "Chimera",
+"city": "Döşemealtı",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10383",
+"name": "Robistim",
+"city": "ATASEHIR",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10445",
+"name": "HYPERVOLT",
+"city": "Avcılar",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10521",
+"name": "ERA Robotics",
+"city": "Istanbul",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10549",
+"name": "Robocretors Team",
+"city": "Mardin",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "10598",
+"name": "TADroid",
+"city": "Warsaw",
+"country": "Poland",
+"rookie": 2025
+},
+{
+"team": "10689",
+"name": "ZAĞANOS ROBOTIC",
+"city": "MANISA",
+"country": "Türkiye",
+"rookie": 2025
+},
+{
+"team": "11010",
+"name": "Bobcats",
+"city": "ISTANBUL",
+"country": "Türkiye",
+"rookie": 2026
+},
+{
+"team": "11216",
+"name": "FLAZIA ROBOTICS",
+"city": "Esenyurt",
+"country": "Türkiye",
+"rookie": 2026
+},
+{
+"team": "11335",
+"name": "MARETECH",
+"city": "Marmaris",
+"country": "Türkiye",
+"rookie": 2026
+},
+{
+"team": "11371",
+"name": "Odyssey",
+"city": "Konya",
+"country": "Türkiye",
+"rookie": 2026
+},
+{
+"team": "11388",
+"name": "STEAM & IRON ROBOTICS",
+"city": "ISTANBUL",
+"country": "Türkiye",
+"rookie": 2026
+},
+{
+"team": "11392",
+"name": "Gulf Tech",
+"city": "Gölcük",
+"country": "Türkiye",
+"rookie": 2026
+},
+{
+"team": "11442",
+"name": "FEKAL ROBOTICS",
+"city": "Balikesir",
+"country": "Türkiye",
+"rookie": 2026
+},
+{
+"team": "11453",
+"name": "FutureX Robotics",
+"city": "İstanbul",
+"country": "Türkiye",
+"rookie": 2026
+},
+{
+"team": "2905",
+"name": "Sultans of Turkiye",
+"city": "Istanbul",
+"country": "Türkiye",
+"rookie": 2009
+},
+{
+"team": "6014",
+"name": "ARC",
+"city": "Istanbul",
+"country": "Türkiye",
+"rookie": 2016
+},
+{
+"team": "6228",
+"name": "MAT Robotics",
+"city": "Istanbul",
+"country": "Türkiye",
+"rookie": 2016
+},
+{
+"team": "6429",
+"name": "4th Dimension",
+"city": "BORNOVA",
+"country": "Türkiye",
+"rookie": 2017
+},
+{
+"team": "6985",
+"name": "ENKATECH",
+"city": "Dilovası",
+"country": "Türkiye",
+"rookie": 2018
+},
+{
+"team": "7050",
+"name": "SARNIC",
+"city": "ISTANBUL",
+"country": "Türkiye",
+"rookie": 2018
+},
+{
+"team": "7444",
+"name": "MOON STAR ROBOTICS",
+"city": "istanbul",
+"country": "Türkiye",
+"rookie": 2019
+},
+{
+"team": "7840",
+"name": "EMONER ROBOTICS",
+"city": "Istanbul",
+"country": "Türkiye",
+"rookie": 2019
+},
+{
+"team": "8151",
+"name": "Wildfire",
+"city": "Istanbul",
+"country": "Türkiye",
+"rookie": 2020
+},
+{
+"team": "8182",
+"name": "Loth Robotics",
+"city": "Beşiktaş",
+"country": "Türkiye",
+"rookie": 2020
+},
+{
+"team": "8308",
+"name": "GFLRobotics",
+"city": "GÖLCÜK",
+"country": "Türkiye",
+"rookie": 2020
+},
+{
+"team": "8595",
+"name": "This Is How We Play",
+"city": "Sanchong ,Dist.",
+"country": "Chinese Taipei",
+"rookie": 2021
+},
+{
+"team": "8759",
+"name": "ARPEX",
+"city": "İSTANBUL",
+"country": "Türkiye",
+"rookie": 2022
+},
+{
+"team": "8806",
+"name": "Our Lady of Providence Dream League",
+"city": "New Taipei City",
+"country": "Chinese Taipei",
+"rookie": 2022
+},
+{
+"team": "8859",
+"name": "Bora Robotics",
+"city": "Kartal",
+"country": "Türkiye",
+"rookie": 2022
+},
+{
+"team": "9020",
+"name": "Galatasaray Robotics",
+"city": "Beyoğlu",
+"country": "Türkiye",
+"rookie": 2023
+},
+{
+"team": "9025",
+"name": "Mechameleons",
+"city": "Istanbul",
+"country": "Türkiye",
+"rookie": 2023
+},
+{
+"team": "9089",
+"name": "ACS Phoenix",
+"city": "Sofia",
+"country": "Bulgaria",
+"rookie": 2023
+},
+{
+"team": "9231",
+"name": "Haydarpasa Panthers",
+"city": "Istanbul",
+"country": "Türkiye",
+"rookie": 2023
+},
+{
+"team": "9232",
+"name": "IBBTech",
+"city": "İstanbul",
+"country": "Türkiye",
+"rookie": 2023
+},
+{
+"team": "9247",
+"name": "SainTech Robotics",
+"city": "İstanbul",
+"country": "Türkiye",
+"rookie": 2023
+},
+{
+"team": "9497",
+"name": "NIMBLE PANTHER",
+"city": "Küçükçekmece",
+"country": "Türkiye",
+"rookie": 2024
+},
+{
+"team": "9555",
+"name": "TEAM HELIOS",
+"city": "MUĞLA",
+"country": "Türkiye",
+"rookie": 2024
+},
+{
+"team": "9591",
+"name": "DESTAN",
+"city": "Kemalpaşa",
+"country": "Türkiye",
+"rookie": 2024
+}
+]

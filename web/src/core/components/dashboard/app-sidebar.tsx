@@ -109,12 +109,12 @@ const data = {
       icon: ScanEye,
       items: [
         {
-          title: "Robots from Video",
+          title: "Scouting Database",
           url: "/video-scout",
         },
         {
-          title: "Season",
-          url: "/video-scout?view=season",
+          title: "Match Reports",
+          url: "/video-scout?view=matches",
         },
         {
           title: "Predict a Match",

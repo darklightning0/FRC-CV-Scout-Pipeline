@@ -75,6 +75,25 @@ def load(events=None):
     return dict(sorted(out.items(), key=lambda kv: kv[1]["start"] or ""))
 
 
+TEAMS = CACHE / "teams"          # data/tba/teams/<event>.json: the teams at an event (kept apart from the match files load() reads)
+
+
+def teams(events=None, key=None):
+    """{team number: {name, city, country, rookie}} for every team at the events (TBA's team list), cached; fetched when missing."""
+    TEAMS.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for e in events or TURKEY_2026:
+        p = TEAMS / f"{e}.json"
+        if not p.exists():
+            key = key or get_tba_auth_key()
+            rows = [{"team": str(t["team_number"]), "name": t.get("nickname") or "", "city": t.get("city") or "",
+                     "country": t.get("country") or "", "rookie": t.get("rookie_year")} for t in _get(f"event/{e}/teams", key)]
+            p.write_text(json.dumps(rows, ensure_ascii=False, indent=0))
+        for r in json.loads(p.read_text()):
+            out[r["team"]] = {k: v for k, v in r.items() if k != "team"}
+    return out
+
+
 def robot_tower(al, i):
     """Robot i's TOWER points (AUTO + end) in this alliance record."""
     return TOWER_AUTO.get(al["tower_auto"][i], 0) + TOWER_END.get(al["tower_end"][i], 0)

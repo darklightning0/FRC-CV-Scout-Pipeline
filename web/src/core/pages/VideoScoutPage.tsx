@@ -2,10 +2,10 @@ import { useSearchParams } from "react-router-dom";
 
 /**
  * Video Scout: RobotDetector's scout pages (public/scout/index.html, written by src/scout_site.py) inside the app.
- * What each robot did, read from match video (AUTO paths, shooting spots, heat maps, roles), the season from the field
- * results, and the match predictor. ?view=season | predict | team-<number> | match-<key> opens that page.
+ * A scouting database: every team with 1-20 ratings, a profile per team (shots, FUEL per period, movement, roles, AUTO, every
+ * match), match reports and the predictor. ?view=matches | predict | trust | team-<number> | match-<key> opens that page.
  */
-const VIEWS = /^(season|predict|team-\d+|match-[\w-]+)$/;
+const VIEWS = /^(season|matches|predict|trust|team-\d+|match-[\w-]+)$/;
 
 export default function VideoScoutPage() {
   const [params] = useSearchParams();

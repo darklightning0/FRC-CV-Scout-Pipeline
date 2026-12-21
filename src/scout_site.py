@@ -31,16 +31,21 @@ SPOT_CELL = 0.4           # m: shots from within one cell drawn as one circle
 SPOT_WINDOW = (-3.0, -0.3)   # s before a counter rise: where the robot was when its FUEL went in (shots.WINDOW)
 
 ACCURACY = [
-    ("Where it drives, speed, zones, routes", "Good", "Tracked 49–100 % of each match (coverage per match below). Positions within about 0.1–0.3 m."),
-    ("FUEL per robot", "Fair", "The alliance's FUEL is the score board's (exact); the split between its robots matches hand marks 77–81 % "
-     "rise by rise and 86–91 % for match totals (2 matches marked)."),
-    ("AUTO path and AUTO FUEL", "Fair", "Same tracking; a robot hidden at the start has no start spot. A start on the other half is flagged: "
-     "it is another robot's track."),
-    ("Shooting spots", "Approximate", "Where the robot was in the 3 s before each FUEL it was credited with."),
-    ("Role", "Fair", "Written rules; 10 of 11 hand-marked robots agreed."),
-    ("Climb", "Exact (field)", "From the field system's record of each driver station's TOWER level (The Blue Alliance), not from video."),
-    ("Season numbers and predictions", "Fair", "From every 2026 Turkish regional's results (The Blue Alliance). FUEL is counted per alliance, "
-     "so a robot's FUEL rating is a share worked out over its matches; the prediction's backtest is on the page."),
+    ("Where it drives, speed, zones, routes", "Good", "Tracked 49–100 % of each match (\"Tracked\" per match). Positions within about 0.1–0.3 m. "
+     "Top speed is the 95th percentile of its speed, so a tracking jump does not set it."),
+    ("FUEL per robot", "Fair", "Each alliance's FUEL in each period (AUTO, transition, the four shifts, end game) is the field's exact count. "
+     "How it is split between the three robots comes from the video: 77–81 % right rise by rise and 86–91 % for match totals "
+     "against hand marks (2 matches marked)."),
+    ("Shots and range", "Fair", "One dot per tracked ball that went in, where the robot was 1 s before (the flight); its distance is to the "
+     "hub's centre. Not every ball is tracked (about 80 %), so count FUEL from the FUEL numbers, not the dots."),
+    ("AUTO path", "Fair", "Same tracking. A robot hidden under its trench at the start gets its start inferred from its starting line "
+     "(dashed); one first seen later has no start circle. A start on the other half is another robot's track and is not drawn."),
+    ("Role", "Fair", "Written rules over 10 s stretches; 10 of 11 hand-marked robots agreed."),
+    ("Climb, record, season ratings", "Exact / worked out", "Climbs and match results are the field's record (The Blue Alliance). "
+     "FUEL rating and OPR are worked out: the field counts FUEL per alliance, not per robot."),
+    ("Ratings 1–20", "Relative", "Each attribute ranked against every team with that number: video attributes against the robots read "
+     "from video, season attributes against all teams at the Turkish regionals. 20 is the best of them, not a fixed standard. "
+     "Climbing is rated against the best climber instead (most teams never climbed, so a rank would put one climb near the top)."),
     ("Shooter kind", "Only if marked", "Turret or fixed only when the team marked it; not detected from video."),
 ]
 
@@ -53,7 +58,36 @@ def _r(v, n=2):
     return None if v is None else round(float(v), n)
 
 
-def match_view(sc: dict, field: dict, balls: list | None = None) -> dict:
+PERIODS = ["AUTO", "Transition", "Shift 1", "Shift 2", "Shift 3", "Shift 4", "End game"]   # the field's FUEL periods (TBA hubScore)
+PERIOD_START = [0.0, 23.0, 33.0, 58.0, 83.0, 108.0, 133.0]   # match seconds; AUTO counts until TELEOP starts (balls still in the air)
+HUB_OWN = (4.62559, 4.0345)     # m: the blue hub's centre (every robot is drawn from blue's side)
+MOVING_MPS = 0.5                # a shot taken faster than this counts as on the move
+
+
+def _period(sc, ai, t):
+    """The field period a counter rise at t belongs to. A rise while the board shows the alliance's hub off is a ball the field
+    counted for the shift beside it (it fell in during the grace or the counter lagged): the nearer one. Measured on the six matches
+    against the field's per-period counts: off by 183 FUEL of 1651 before, 75 after."""
+    i = max(j for j in range(7) if t >= PERIOD_START[j])
+    if 2 <= i <= 5:
+        frames = sc["frames"]
+        k = min(max(int(t / sc.get("dt", 0.1)), 0), len(frames) - 1)
+        if not frames[k]["a"][ai]:
+            i = i - 1 if t - PERIOD_START[i] < PERIOD_START[i + 1] - t else i + 1
+    return i
+
+
+def _speed(frames, i, k, dt):
+    """Robot i's speed around frame k (over 0.6 s), or None."""
+    a, b = frames[max(k - 3, 0)]["r"][i], frames[min(k + 3, len(frames) - 1)]["r"][i]
+    if not a or not b:
+        return None
+    return math.hypot(b[0] - a[0], b[1] - a[1]) / (6 * dt)
+
+
+def match_view(sc: dict, field: dict, balls: list | None = None, fm: dict | None = None) -> dict:
+    """One match for the site. fm: the field's record of the match (TBA, tba_results): when given, each robot's FUEL is its share of
+    its alliance's FUEL in each period (from the video's credits) times the field's exact count for that period."""
     w, h = field["w"], field["h"]
     teams = sc["teams"]
     frames = sc["frames"]
@@ -62,56 +96,91 @@ def match_view(sc: dict, field: dict, balls: list | None = None) -> dict:
     for k in range(0, len(frames), int(round(1.0 / dt))):
         f = frames[k]
         out["fuel"].append([f["t"], f["f"][0], f["f"][1]])
+    # FUEL per robot per period: the video's credits, then scaled to the field's count of that alliance and period
+    vid = {str(t["team"]): [0.0] * 7 for t in teams}
+    al_vid = {"blue": [0.0] * 7, "red": [0.0] * 7}
+    for e in sc.get("events", []):
+        if e.get("kind") != "fuel":
+            continue
+        ai = 0 if e["alliance"] == "blue" else 1
+        i = _period(sc, ai, e["t"])
+        al_vid[e["alliance"]][i] += e["delta"]
+        for tm, c in (e.get("credit") or {}).items():    # credit: FUEL given to each robot (sums to delta)
+            if tm in vid:
+                vid[tm][i] += c
+    al_cred = {a: [sum(vid[str(t["team"])][i] for t in teams if t["alliance"] == a) for i in range(7)] for a in ("blue", "red")}
+    per = {}
+    for t in teams:
+        tm, a = str(t["team"]), t["alliance"]
+        tot_al = sum(al_cred[a]) or 1.0
+        share = sum(vid[tm]) / tot_al                       # its share of the alliance's video FUEL, for periods the video missed
+        fp = (fm or {}).get(a, {}).get("fuel_by_period")
+        if fp and all(v is not None for v in fp):
+            per[tm] = [_r(fp[i] * (vid[tm][i] / al_cred[a][i] if al_cred[a][i] else share), 1) for i in range(7)]
+        else:
+            per[tm] = [_r(v, 1) for v in vid[tm]]
+    hub = {}
+    if fm:
+        for a in ("blue", "red"):
+            for j, tm in enumerate(fm[a]["teams"]):
+                hub[tm] = (fm[a]["tower_auto"][j], fm[a]["tower_end"][j])
     for i, t in enumerate(teams):
+        tm = str(t["team"])
         p, a, au = t.get("profile") or {}, t["alliance"], t.get("auto") or {}
-        roles = t.get("roles") or {}
-        # where it shot from: each tracked ball credited to it (track_credit), the robot's place FLIGHT_S before the ball went in;
-        # without that file, its place in the 3 s before each counter rise it was credited with (smeared along its path)
-        spots, spots_from = [], "rises"
+        roles, q = t.get("roles") or {}, t.get("quality") or {}
+        # its shots: each tracked ball credited to it (track_credit), the robot's place FLIGHT_S before the ball went in, its distance
+        # to the hub centre and its speed then; without that file, its place in the 3 s before each counter rise it was credited with
+        shots, spots_from = [], "rises"
         if balls is not None:
             spots_from = "balls"
-            cells = defaultdict(float)
             for b in balls:
-                c = (b.get("share") or {}).get(str(t["team"]), 0.0)
+                c = (b.get("share") or {}).get(tm, 0.0)
                 if c <= 0:
                     continue
                 k = int(round((b["t"] - FLIGHT_S) / dt))
-                q = frames[k]["r"][i] if 0 <= k < len(frames) else None
-                if q:
-                    mx, my = _mirror(a, q[0], q[1], w, h)
-                    cells[(round(mx / SPOT_CELL), round(my / SPOT_CELL))] += c
-            spots = [[_r(cx * SPOT_CELL), _r(cy * SPOT_CELL), _r(n, 1)] for (cx, cy), n in cells.items()]
-        for e in (sc.get("events", []) if balls is None else []):
-            c = (e.get("credit") or {}).get(str(t["team"]), 0.0)
-            if c < 0.25:
-                continue
-            k0, k1 = int(round((e["t"] + SPOT_WINDOW[0]) / dt)), int(round((e["t"] + SPOT_WINDOW[1]) / dt))
-            pts = [frames[k]["r"][i] for k in range(max(0, k0), min(len(frames), k1 + 1)) if frames[k]["r"][i]]
-            if pts:
-                x = sum(q[0] for q in pts) / len(pts); y = sum(q[1] for q in pts) / len(pts)
-                mx, my = _mirror(a, x, y, w, h)
-                spots.append([_r(mx), _r(my), _r(c, 1)])
+                r = frames[k]["r"][i] if 0 <= k < len(frames) else None
+                if not r:
+                    continue
+                mx, my = _mirror(a, r[0], r[1], w, h)
+                sp = _speed(frames, i, k, dt)
+                shots.append([_r(mx), _r(my), _r(math.hypot(mx - HUB_OWN[0], my - HUB_OWN[1])), _r(sp), _period(sc, 0 if a == "blue" else 1, b["t"]), _r(c)])
+        else:
+            for e in sc.get("events", []):
+                c = (e.get("credit") or {}).get(tm, 0.0)
+                if c < 0.25:
+                    continue
+                k0, k1 = int(round((e["t"] + SPOT_WINDOW[0]) / dt)), int(round((e["t"] + SPOT_WINDOW[1]) / dt))
+                pts = [frames[k]["r"][i] for k in range(max(0, k0), min(len(frames), k1 + 1)) if frames[k]["r"][i]]
+                if pts:
+                    x = sum(q2[0] for q2 in pts) / len(pts); y = sum(q2[1] for q2 in pts) / len(pts)
+                    mx, my = _mirror(a, x, y, w, h)
+                    shots.append([_r(mx), _r(my), _r(math.hypot(mx - HUB_OWN[0], my - HUB_OWN[1])), None, _period(sc, 0 if a == "blue" else 1, e["t"]), _r(c)])
         heat = defaultdict(int)
         for f in frames:
-            q = f["r"][i]
-            if q:
-                mx, my = _mirror(a, q[0], q[1], w, h)
+            r = f["r"][i]
+            if r:
+                mx, my = _mirror(a, r[0], r[1], w, h)
                 heat[(int(mx // HEAT_CELL), int(my // HEAT_CELL))] += 1
         path = [[pt[0], *(_r(v) for v in _mirror(a, pt[1], pt[2], w, h))] for pt in au.get("path") or []]
+        ta, te = hub.get(tm, (None, None))
         out["robots"].append({
-            "team": str(t["team"]), "alliance": a,
-            "fuel": _r(p.get("fuel_est"), 1), "auto_fuel": au.get("fuel"),
+            "team": tm, "alliance": a,
+            "fuel": _r(sum(per[tm]), 1), "fuel_video": _r(p.get("fuel_est"), 1), "auto_fuel": per[tm][0], "periods": per[tm],
+            "exact_alliance": bool(fm), "tower_auto": ta, "tower_end": te,
             "role": roles.get("role") or (t.get("role") or {}).get("role"), "secondary": roles.get("secondary"),
-            "idle_from": roles.get("idle_from"), "why": (t.get("role") or {}).get("why"),
-            "top_speed": p.get("top_speed_mps"), "accel": p.get("accel_mps2"), "cycles": p.get("cycles"),
-            "cycle_sec": p.get("cycle_sec_median"), "zones": p.get("zone_pct"), "routes": p.get("routes"),
-            "coverage": (t.get("quality") or {}).get("coverage_pct"), "named_pct": (t.get("quality") or {}).get("id_ocr_pct"),
+            "role_shares": roles.get("shares"), "idle_from": roles.get("idle_from"), "why": (t.get("role") or {}).get("why"),
+            "timeline": [[w_["t0"], w_["t1"], w_["role"]] for w_ in roles.get("timeline") or []],
+            "top_speed": p.get("top_speed_mps"), "accel": p.get("accel_mps2"), "moving": p.get("moving_pct"),
+            "cycles": p.get("cycles"), "cycle_sec": p.get("cycle_sec_median"), "zones": p.get("zone_pct"),
+            "zones_on": p.get("zone_pct_own_hub_active"), "opp_on": p.get("opp_zone_pct_their_hub_active"),
+            "opp_off": p.get("opp_zone_pct_their_hub_inactive"), "routes": p.get("routes"),
+            "coverage": q.get("coverage_pct"), "named_pct": q.get("id_ocr_pct"), "view2": q.get("view2_pct"),
+            "observed": p.get("observed_sec"),
             "shooter": (t.get("shooter") or {}).get("kind"),
             "auto": {"start_side": au.get("start_side"), "distance": au.get("distance_m"), "furthest": au.get("furthest_zone"),
                      "crossings": au.get("crossings"), "coverage": au.get("coverage"), "suspect": au.get("start_suspect"),
-                     "hidden": bool(au.get("start_hidden")),
-                     "path": path},
-            "spots": spots, "spots_from": spots_from, "heat": [[x, y, n] for (x, y), n in heat.items()],
+                     "hidden": bool(au.get("start_hidden")), "path": path},
+            "shots": shots, "spots_from": spots_from, "heat": [[x, y, n] for (x, y), n in heat.items()],
         })
     return out
 
@@ -149,7 +218,15 @@ def season() -> dict | None:
     first, second = P.halves(events)
     sig = P.sigmas(events)
     bt, _ = P.backtest([P.Opr(), P.Parts(), P.Blend()], events, set(second), sig)
-    return {"teams": teams, "events": {e: d["name"] for e, d in events.items()},
+    ms = []      # every match, compact: [key, event, level, red teams, blue teams, red score, blue score, red FUEL, blue FUEL,
+    #              red AUTO towers, red end towers, blue AUTO towers, blue end towers, winner]
+    lv = {"Level1": 1, "Level2": 2, "Level3": 3}
+    for e, m in P.ordered(events):
+        r, b = m["red"], m["blue"]
+        ms.append([m["key"], e, m["level"], r["teams"], b["teams"], r["score"], b["score"], r["fuel"], b["fuel"],
+                   [lv.get(x, 0) for x in r["tower_auto"]], [lv.get(x, 0) for x in r["tower_end"]],
+                   [lv.get(x, 0) for x in b["tower_auto"]], [lv.get(x, 0) for x in b["tower_end"]], m["winner"]])
+    return {"teams": teams, "events": {e: d["name"] for e, d in events.items()}, "matches": ms, "info": T.teams(list(events)),
             "model": {"opr_mean": round(float(opr.mean), 1), "fuel_mean": round(parts.sum_f / parts.n_f, 1),
                       "tower_mean": round(parts.sum_t / parts.n_t, 1), "foul_mean": round(parts.sum_foul / parts.n_foul, 1),
                       "sigma": sig["blend"]},
@@ -175,13 +252,9 @@ def tba_key(key: str) -> str:
 
 
 def field_results() -> dict:
-    """{TBA match key: the field's score and FUEL per alliance}."""
+    """{TBA match key: the field's record of the match (tba_results)}."""
     import tba_results as T
-    out = {}
-    for d in T.load().values():
-        for m in d["matches"]:
-            out[m["key"]] = {a: {"score": m[a]["score"], "fuel": m[a]["fuel"], "teams": m[a]["teams"]} for a in ("blue", "red")}
-    return out
+    return {m["key"]: m for d in T.load().values() for m in d["matches"]}
 
 
 def build(paths: list[str]) -> dict:
@@ -194,8 +267,14 @@ def build(paths: list[str]) -> dict:
             continue
         tc = Path(p).with_name(Path(p).name.replace("scout_", "track_credit_"))
         balls = json.loads(tc.read_text()).get("credited") if tc.exists() else None
-        mv = match_view(sc, field, balls)
-        mv["field"] = fres.get(tba_key(mv["key"]))
+        fm = fres.get(tba_key(sc.get("match_key", "")))
+        if fm and {str(t["team"]) for t in sc["teams"]} != set(fm["red"]["teams"]) | set(fm["blue"]["teams"]):
+            print(f"  {p}: the teams differ from the field's record of {fm['key']}: not scaled to it")
+            fm = None
+        mv = match_view(sc, field, balls, fm)
+        mv["tba"] = fm["key"] if fm else None
+        mv["field"] = {a: {"score": fm[a]["score"], "fuel": fm[a]["fuel"], "teams": fm[a]["teams"], "periods": fm[a]["fuel_by_period"],
+                           "fouls": fm[a]["foul_points"], "tower": fm[a]["tower_points"]} for a in ("blue", "red")} if fm else None
         matches.append(mv)
     keys = [m["key"] for m in matches]
     if len(set(keys)) != len(keys):
@@ -206,7 +285,8 @@ def build(paths: list[str]) -> dict:
             teams[r["team"]].append(m["key"])
     elems = [{"name": e["name"], "kind": e["kind"], "x0": e["x0"], "x1": e["x1"], "y0": e["y0"], "y1": e["y1"]}
              for e in field["elements"] if e["name"] in ("Hub", "Bump", "Trench leg", "Tower floor plate", "Depot")]
-    return {"field": {"w": field["w"], "h": field["h"], "elements": elems, "lines": field["lines"], "cell": HEAT_CELL},
+    return {"field": {"w": field["w"], "h": field["h"], "elements": elems, "lines": field["lines"], "cell": HEAT_CELL, "hub": HUB_OWN},
+            "periods": PERIODS,
             "matches": matches, "teams": dict(teams), "accuracy": ACCURACY, "season": season()}
 
 

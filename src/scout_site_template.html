@@ -2,316 +2,449 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hunter Eyes Scout</title>
-<meta name="claude:search" content="A scouting report for FRC 2026 REBUILT robots, read from match video. A sortable table of robots and matches leads to a page per team, with AUTO paths, shooting spots and a heat map drawn on the field, and a page per match with each alliance's FUEL over time. Each page notes how far its numbers can be trusted. A season table of every team at the 2026 Turkish regionals and a match predictor (with its backtest) come from the field results.">
+<meta name="claude:search" content="A Football Manager style scouting database for FRC 2026 REBUILT robots at the Turkish regionals. A sortable, filterable team list leads to a profile per team with 1-20 attribute ratings, role familiarity, a scout report, every shot on the field with its range and period, FUEL per period, heat map, zones, routes, role timelines, AUTO paths and every match, from match video (RobotDetector) and the field's results (The Blue Alliance). Match reports and a match predictor with its backtest.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <style>
+/* One deliberate look: a dark scouting database (Football Manager's scouting screens), not theme-switched. */
 :root{
-  --bg:#f4f5f3;--panel:#ffffff;--ink:#1b1f1d;--muted:#5d6661;--line:#d9ddd9;--soft:#eceeeb;
-  --carpet:#e6e9e4;--carpet-line:#b9c0ba;--el:#c7cdc8;--accent:#1f7a4d;
-  --blue:#1f5fbf;--blue-soft:#dbe6f7;--red:#c23b33;--red-soft:#f6dedb;--warn:#9a5b00;--warn-soft:#fbeed6;
-  --heat:31,122,77;color-scheme:light
+  --bg:#0d1220;--bg2:#111829;--panel:#161f33;--panel2:#1c2740;--ink:#e8ecf4;--muted:#8d98b3;--dim:#5f6a85;--line:#26324d;--line2:#30406a;
+  --head1:#1d2a4f;--head2:#2b1f4f;--accent:#56d6a2;--accent2:#7aa7ff;
+  --blue:#6d9dff;--blue-soft:#1b2b52;--red:#ff7a6e;--red-soft:#4a2026;
+  --r1:#d0645a;--r2:#d8a84e;--r3:#a6d36f;--r4:#4fe0a5;
+  --carpet:#18223a;--carpet-line:#33436b;--el:#2e3b5e;--heat:86,214,162;
+  color-scheme:dark
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#121614;--panel:#1a1f1c;--ink:#e7ebe8;--muted:#9aa49e;--line:#2c3430;--soft:#222925;
-  --carpet:#1f2622;--carpet-line:#3d4842;--el:#36413b;--accent:#4fc48a;
-  --blue:#6c9cf0;--blue-soft:#1d2a40;--red:#f07a70;--red-soft:#3d2120;--warn:#f0b45a;--warn-soft:#3a2c14;
-  --heat:79,196,138;color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#121614;--panel:#1a1f1c;--ink:#e7ebe8;--muted:#9aa49e;--line:#2c3430;--soft:#222925;
-  --carpet:#1f2622;--carpet-line:#3d4842;--el:#36413b;--accent:#4fc48a;
-  --blue:#6c9cf0;--blue-soft:#1d2a40;--red:#f07a70;--red-soft:#3d2120;--warn:#f0b45a;--warn-soft:#3a2c14;
-  --heat:79,196,138;color-scheme:dark}
-body{background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
-.wrap{max-width:1100px;margin:0 auto;padding-block:20px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-h1,h2,h3,.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.01em}
-h1{font-size:2.4rem;line-height:1.05;margin:0;text-wrap:balance}
-h2{font-size:1.45rem;margin:0 0 10px}
-h3{font-size:1.1rem;margin:0 0 6px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
-nav.top{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:18px;color:var(--muted)}
-nav.top b{font-family:"Barlow Condensed",sans-serif;font-size:1.3rem;color:var(--ink);letter-spacing:.04em}
-.sub{color:var(--muted);margin:4px 0 0}
+body{background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.45;margin:0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--head1)}
+.wrap{max-width:1240px;margin:0 auto;padding-block:0 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3,.num,.cond{font-family:"Barlow Condensed","Arial Narrow",sans-serif}
+h1{font-size:2.6rem;line-height:1;margin:0;letter-spacing:.01em;text-wrap:balance}
+h2{font-size:1.15rem;margin:0 0 10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+h3{font-size:.95rem;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+a{color:var(--accent2);text-decoration:none}a:hover{text-decoration:underline}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:linear-gradient(90deg,var(--head1),var(--head2));border-bottom:1px solid var(--line2);
+  margin:0 calc(-1 * max(16px,env(safe-area-inset-right,0px))) 18px calc(-1 * max(16px,env(safe-area-inset-left,0px)));
+  padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.top .brand{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:1.25rem;letter-spacing:.12em;color:var(--ink)}
+.top .brand i{font-style:normal;color:var(--accent)}
+.top nav{display:flex;gap:4px;flex-wrap:wrap}
+.top nav a{color:var(--muted);padding:5px 12px;border-radius:6px;font-weight:600;font-size:.85rem;text-transform:uppercase;letter-spacing:.06em}
+.top nav a.on,.top nav a:hover{background:rgba(255,255,255,.08);color:var(--ink);text-decoration:none}
+.top input{margin-left:auto;background:rgba(0,0,0,.25);border:1px solid var(--line2);color:var(--ink);border-radius:6px;padding:6px 10px;font:inherit;width:min(220px,100%)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
 .grid{display:grid;gap:14px}
-.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.tile .num{font-size:2rem;font-weight:700;line-height:1}
-.lbl,.tile .lbl{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
-.tile .det{font-size:.8rem;color:var(--muted)}
+.ov{display:grid;gap:14px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:980px){.ov{grid-template-columns:minmax(0,1fr)}}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:.9rem}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;cursor:default}
-th[data-k]{cursor:pointer}th[data-k]:hover{color:var(--ink)}
+th{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;background:var(--panel2);position:sticky;top:0}
+th[data-k]{cursor:pointer}th[data-k]:hover{color:var(--ink)}th.sorted{color:var(--accent)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.78rem;font-weight:600}
+tbody tr:hover td{background:rgba(255,255,255,.03)}
+.muted{color:var(--muted)}.dim{color:var(--dim)}
+.note{font-size:.8rem;color:var(--muted);margin:8px 0 0}
+.pill{display:inline-block;padding:1px 8px;border-radius:4px;font-size:.74rem;font-weight:600;letter-spacing:.02em}
 .pill.blue{background:var(--blue-soft);color:var(--blue)}.pill.red{background:var(--red-soft);color:var(--red)}
-.pill.role{background:var(--soft);color:var(--ink)}
-.pill.warn{background:var(--warn-soft);color:var(--warn)}
-.flag{color:var(--warn);font-size:.82rem}
+.pill.role{background:var(--panel2);color:var(--ink);border:1px solid var(--line2)}
+.pill.warn{background:#3d3018;color:var(--r2)}
+.pill.eye{background:#163a30;color:var(--accent)}
+/* ratings 1-20 */
+.rt{display:inline-block;min-width:24px;text-align:center;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:1.05rem;border-radius:4px;padding:0 4px}
+.rt.q1{color:var(--r1)}.rt.q2{color:var(--r2)}.rt.q3{color:var(--r3)}.rt.q4{color:var(--r4)}
+.rt.box{background:rgba(255,255,255,.05)}
+.attrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 18px}
+.attr{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.attr .nm{flex:1;min-width:0}.attr .v{color:var(--dim);font-size:.78rem;font-variant-numeric:tabular-nums}
+.ghead{font-family:"Barlow Condensed",sans-serif;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-size:.85rem;margin:10px 0 2px}
+/* profile header */
+.hero{background:linear-gradient(110deg,var(--head1),var(--head2) 70%);border:1px solid var(--line2);border-radius:10px;padding:18px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.hero .no{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:4rem;line-height:.9;color:var(--ink)}
+.hero .who{flex:1 1 260px;min-width:0}
+.hero .nick{font-size:1.4rem;font-weight:700}
+.hero .meta{color:var(--muted);margin-top:4px}
+.ring{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;border:4px solid var(--line2);font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:2.2rem;flex:none}
+.ring small{display:block;font-size:.6rem;letter-spacing:.12em;color:var(--muted);text-align:center;margin-top:-6px}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:14px 0}
+.key{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.key .lbl{font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.key .num{font-size:1.9rem;font-weight:700;line-height:1.05}
+.key .det{font-size:.75rem;color:var(--muted)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line2);margin:6px 0 14px;flex-wrap:wrap}
+.tabs button{background:none;border:0;color:var(--muted);font:600 .82rem Inter,sans-serif;text-transform:uppercase;letter-spacing:.07em;padding:9px 14px;cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.fam{display:grid;grid-template-columns:90px 1fr 92px;gap:8px;align-items:center;margin:5px 0;font-size:.85rem}
+.fam .bar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}.fam .bar i{display:block;height:100%;background:var(--accent)}
+.fam .lv{font-size:.74rem;color:var(--muted);text-align:right}
+.report p{margin:0 0 8px}
+.report .plus{color:var(--r4)}.report .minus{color:var(--r1)}
+ul.clean{list-style:none;padding:0;margin:0}ul.clean li{padding:3px 0}
 svg.field{width:100%;height:auto;display:block;max-width:100%}
-.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:var(--muted);margin-top:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.76rem;color:var(--muted);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
-.note{font-size:.82rem;color:var(--muted);margin:6px 0 0}
-.score{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap;margin:14px 0}
-.score .side{flex:1 1 220px;border-radius:10px;padding:12px 14px}
+.flag{color:var(--r2);font-size:.8rem}
+.strip{display:flex;height:14px;border-radius:3px;overflow:hidden;background:var(--panel2);min-width:240px}
+.strip i{display:block;height:100%}
+.hbar{display:flex;align-items:center;gap:8px;font-size:.8rem;margin:3px 0}
+.hbar .l{width:78px;color:var(--muted)}.hbar .b{flex:1;height:10px;background:var(--panel2);border-radius:3px;overflow:hidden}.hbar .b i{display:block;height:100%;background:var(--accent2)}
+.hbar .v{width:56px;text-align:right;font-variant-numeric:tabular-nums}
+.score{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.score .side{flex:1 1 240px;border-radius:8px;padding:12px 14px;border:1px solid var(--line)}
 .score .side.blue{background:var(--blue-soft)}.score .side.red{background:var(--red-soft)}
-.score .big{font-family:"Barlow Condensed",sans-serif;font-size:2.6rem;font-weight:700;line-height:1}
+.score .big{font-family:"Barlow Condensed",sans-serif;font-size:2.8rem;font-weight:700;line-height:1}
 .score .blue .big{color:var(--blue)}.score .red .big{color:var(--red)}
-.acc td{white-space:normal;vertical-align:top}
-.acc td:first-child{white-space:nowrap;font-weight:500}
-nav.top .tabs{display:flex;gap:12px;margin-left:auto}
-nav.top .tabs a.on{color:var(--ink);font-weight:600}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.filters select,.filters input[type=text]{background:var(--panel2);border:1px solid var(--line2);color:var(--ink);border-radius:6px;padding:6px 8px;font:inherit}
+.filters label{color:var(--muted);font-size:.85rem;display:flex;gap:6px;align-items:center}
 .pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
-.pick input{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
-.side.blue .pick input{border-color:var(--blue)}.side.red .pick input{border-color:var(--red)}
-.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:12px 0 4px}
-.bar .b{background:var(--blue)}.bar .r{background:var(--red)}
-.unk{color:var(--warn);font-size:.8rem}
+.pick input{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--line2);border-radius:6px;background:rgba(0,0,0,.25);color:var(--ink)}
+.wbar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:12px 0 4px}
+.wbar .b{background:var(--blue)}.wbar .r{background:var(--red)}
+.unk{color:var(--r2);font-size:.8rem}
+.acc td{white-space:normal;vertical-align:top}.acc td:first-child{white-space:nowrap;font-weight:500}
+.empty{color:var(--muted);padding:18px;text-align:center;border:1px dashed var(--line2);border-radius:8px}
 </style>
 
 <div class="wrap" id="app"></div>
 
 <script>
 const D = /*DATA*/null;
+const SE = D.season;                                   // field results (TBA), may be null
 const W = D.field.w, H = D.field.h, S = 50;            // 1 m = 50 svg units
-const COL = ["#2f8f5b", "#d07a12", "#7a4fc2", "#c23b8f", "#1f8fb0", "#8a7a12"];
+const PER = D.periods;                                 // AUTO, Transition, Shift 1-4, End game
+const PCOL = ["#f2c14e", "#b98cff", "#6d9dff", "#4fe0a5", "#ff9f5a", "#ff6fae", "#56d6e0"];
+const MCOL = ["#4fe0a5", "#f2c14e", "#b98cff", "#ff6fae", "#56d6e0", "#ff9f5a", "#a6d36f", "#7aa7ff"];
+const RCOL = {cycler: "#4fe0a5", stealer: "#f2c14e", defender: "#ff7a6e", passer: "#7aa7ff", idle: "#5f6a85", feeder: "#b98cff"};
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const f1 = v => v == null ? "–" : (Math.round(v * 10) / 10).toString();
-const f0 = v => v == null ? "–" : Math.round(v).toString();
+const f1 = v => v == null || isNaN(v) ? "–" : (Math.round(v * 10) / 10).toString();
+const f0 = v => v == null || isNaN(v) ? "–" : Math.round(v).toString();
+const pc = v => v == null || isNaN(v) ? "–" : Math.round(v) + " %";
 const X = x => (x * S).toFixed(1), Y = y => ((H - y) * S).toFixed(1);
-const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+const avg = a => { const v = a.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+const sum = a => a.reduce((s, x) => s + (x || 0), 0);
+const median = a => { const v = a.filter(x => x != null).sort((p, q) => p - q); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
 const matchByKey = Object.fromEntries(D.matches.map(m => [m.key, m]));
+const evName = e => ((SE && SE.events[e]) || e).replace(/ Regional$/, "");
 const mname = k => k.replace(/^bosphorus_|^2026tuis2_/, "Bosphorus ").replace(/^youtube_w4VFZhjdEAE$/, "Yeditepe Playoff 9").replace(/^2026tuis4_/, "Yeditepe ")
   .replace(/\bf1m(\d+)\b/, "Final $1").replace(/qm(\d+)/, "Qual $1").replace(/sf(\d+)m?\d*/, "Playoff $1").replace(/\bf(\d+)\b/, "Final $1");
-const roleTxt = r => r ? r.role + (r.secondary ? " + " + r.secondary : "") : "–";
+const tbaName = k => { const [e, m] = k.split("_"); return `${evName(e)} ${m.replace(/^qm(\d+)$/, "Q$1").replace(/^sf(\d+)m\d+$/, "Playoff $1").replace(/^f1m(\d+)$/, "Final $1")}`; };
+const LV = ["–", "L1", "L2", "L3"];
+const towerLv = s => s === "Level1" ? "L1" : s === "Level2" ? "L2" : s === "Level3" ? "L3" : "–";
 
-function field(inner, opts = {}) {
-  let s = `<svg class="field" viewBox="-6 -6 ${W * S + 12} ${H * S + 12}" role="img" aria-label="${esc(opts.label || "field")}">`;
-  s += `<rect x="0" y="0" width="${X(W)}" height="${H * S}" rx="6" fill="var(--carpet)" stroke="var(--carpet-line)" stroke-width="2"/>`;
-  if (opts.own) s += `<rect x="0" y="0" width="${X(4.0287)}" height="${H * S}" fill="var(--blue-soft)" opacity=".55"/>`;
-  for (const l of D.field.lines) s += `<line x1="${X(l.x)}" y1="0" x2="${X(l.x)}" y2="${H * S}" stroke="var(--carpet-line)" stroke-width="${l.alliance ? 1.5 : 2}" stroke-dasharray="${l.alliance ? "6 5" : ""}"/>`;
-  for (const e of D.field.elements) {
-    const solid = e.kind === "solid";
-    s += `<rect x="${X(e.x0)}" y="${Y(e.y1)}" width="${((e.x1 - e.x0) * S).toFixed(1)}" height="${((e.y1 - e.y0) * S).toFixed(1)}" fill="var(--el)" opacity="${solid ? 1 : .55}" rx="2"/>`;
+/* ---------- per-team numbers ---------- */
+function teamRows(team) { return (D.teams[team] || []).map(k => ({m: matchByKey[k], r: matchByKey[k].robots.find(r => r.team === team)})); }
+const VID = {}, SEA = {};
+for (const t of Object.keys(D.teams)) {
+  const tr = teamRows(t), rs = tr.map(x => x.r);
+  const share = tr.map(({m, r}) => { const al = m.robots.filter(q => q.alliance === r.alliance); const tot = sum(al.map(q => q.fuel)); return tot ? 100 * r.fuel / tot : null; });
+  const shots = []; tr.forEach(({m, r}, i) => r.shots.forEach(s => shots.push([...s, i])));
+  const w = sum(shots.map(s => s[5]));
+  const moving = shots.filter(s => s[3] != null), wm = sum(moving.map(s => s[5]));
+  const roleShares = {}; rs.forEach(r => Object.entries(r.role_shares || {}).forEach(([k, v]) => roleShares[k] = (roleShares[k] || 0) + v / rs.length));
+  const routes = {trench: 0, bump: 0, other: 0}; rs.forEach(r => Object.keys(routes).forEach(k => routes[k] += (r.routes || {})[k] || 0));
+  const roles = {}; rs.forEach(r => r.role && (roles[r.role] = (roles[r.role] || 0) + 1));
+  const fuels = rs.map(r => r.fuel);
+  VID[t] = {n: rs.length, fuel: avg(fuels), auto: avg(rs.map(r => r.auto_fuel)), share: avg(share), top: Math.max(...rs.map(r => r.top_speed || 0)),
+    accel: avg(rs.map(r => r.accel)), moving: avg(rs.map(r => r.moving)), cycles: avg(rs.map(r => r.cycles)), cycle_sec: avg(rs.map(r => r.cycle_sec)),
+    opp_on: avg(rs.map(r => r.opp_on)), opp_off: avg(rs.map(r => r.opp_off)),
+    zones: ["own", "neutral", "opp"].map(k => avg(rs.map(r => (r.zones || {})[k]))), zones_on: ["own", "neutral", "opp"].map(k => avg(rs.map(r => (r.zones_on || {})[k]))),
+    routes, shots, nshots: shots.length,
+    range: w ? median(shots.flatMap(s => Array(Math.max(1, Math.round(s[5] * 4))).fill(s[2]))) : null,
+    onmove: wm ? 100 * sum(moving.filter(s => s[3] > 0.5).map(s => s[5])) / wm : null,
+    periods: PER.map((_, i) => avg(rs.map(r => r.periods[i]))), roleShares,
+    role: Object.entries(roles).sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || null,
+    cover: avg(rs.map(r => r.coverage)), idle: rs.filter(r => r.idle_from != null).length,
+    cv: fuels.length > 1 && avg(fuels) > 0 ? Math.sqrt(avg(fuels.map(f => (f - avg(fuels)) ** 2))) / avg(fuels) : null,
+    shooter: rs.map(r => r.shooter).find(Boolean) || null};
+}
+if (SE) {
+  for (const [t, s] of Object.entries(SE.teams)) SEA[t] = {...s, ms: []};
+  for (const m of SE.matches) {
+    const [key, ev, lvl, rt, bt, rs, bs, rf, bf, rta, rte, bta, bte, win] = m;
+    [["red", rt, rs, bs, rf, rta, rte, bt], ["blue", bt, bs, rs, bf, bta, bte, rt]].forEach(([a, teams, my, op, fuel, ta, te, opp]) => teams.forEach((t, i) => {
+      if (!SEA[t]) return;
+      SEA[t].ms.push({key, ev, lvl, a, partners: teams.filter(x => x !== t), opp, my, op, fuel, ta: ta[i], te: te[i], won: win === a, tie: win === ""});
+    }));
   }
+  for (const s of Object.values(SEA)) {
+    s.climbPts = avg(s.ms.map(x => [0, 10, 20, 30][x.te] + (x.ta === 1 ? 15 : 0)));
+    s.winRate = s.played ? 100 * s.won / s.played : null;
+    s.autoClimb = s.played ? 100 * s.auto_l1 / s.played : null;
+    s.best = Math.max(0, ...s.ms.map(x => x.te));
+  }
+}
+const info = t => (SE && SE.info && SE.info[t]) || {};
+
+/* ---------- ratings 1-20 (rank against every team that has the number) ---------- */
+const ATTR = [
+  {g: "Scoring", k: "fuel", n: "FUEL per match", src: "v", get: t => VID[t] && VID[t].fuel, fmt: f1},
+  {g: "Scoring", k: "auto", n: "AUTO FUEL", src: "v", get: t => VID[t] && VID[t].auto, fmt: f1},
+  {g: "Scoring", k: "share", n: "Share of alliance FUEL", src: "v", get: t => VID[t] && VID[t].share, fmt: pc},
+  {g: "Scoring", k: "frate", n: "Season FUEL rating", src: "s", get: t => SEA[t] && SEA[t].fuel_rating, fmt: f1},
+  {g: "Scoring", k: "opr", n: "OPR", src: "s", get: t => SEA[t] && SEA[t].opr, fmt: f1},
+  {g: "Driving", k: "top", n: "Top speed", src: "v", get: t => VID[t] && VID[t].top || null, fmt: v => f1(v) + " m/s"},
+  {g: "Driving", k: "accel", n: "Acceleration", src: "v", get: t => VID[t] && VID[t].accel, fmt: v => f1(v) + " m/s²"},
+  {g: "Driving", k: "moving", n: "Work rate", src: "v", get: t => VID[t] && VID[t].moving, fmt: v => pc(v) + " moving"},
+  {g: "Driving", k: "cycles", n: "Cycles", src: "v", get: t => VID[t] && VID[t].cycles, fmt: v => f1(v) + " a match"},
+  {g: "Game", k: "def", n: "Defence", src: "v", get: t => VID[t] && VID[t].opp_on, fmt: v => pc(v) + " at their hub"},
+  {g: "Game", k: "steal", n: "Stealing", src: "v", get: t => VID[t] && VID[t].opp_off, fmt: v => pc(v) + " in their zone"},
+  {g: "Game", k: "climb", n: "Climbing", src: "s", scale: "max", get: t => SEA[t] && SEA[t].climbPts, fmt: v => f1(v) + " pts a match"},
+  {g: "Game", k: "aclimb", n: "AUTO climb", src: "s", scale: "max", get: t => SEA[t] && SEA[t].autoClimb, fmt: pc},
+  {g: "Game", k: "win", n: "Winning", src: "s", get: t => SEA[t] && SEA[t].winRate, fmt: pc},
+];
+const ALLT = [...new Set([...Object.keys(D.teams), ...Object.keys(SEA)])];
+const POP = {};
+for (const a of ATTR) POP[a.k] = ALLT.map(a.get).filter(v => v != null && !isNaN(v)).sort((p, q) => p - q);
+function rating(a, t) {
+  const v = a.get(t); if (v == null || isNaN(v)) return null;
+  const p = POP[a.k]; if (p.length < 3) return null;
+  // climbing is rare (most teams never climb): ranked, one climb would rate near the top, so it is rated against the best climber
+  if (a.scale === "max") return Math.max(1, Math.min(20, 1 + Math.round(19 * v / (p[p.length - 1] || 1))));
+  let lo = 0, eq = 0; for (const x of p) { if (x < v) lo++; else if (x === v) eq++; }
+  return Math.max(1, Math.min(20, 1 + Math.round(19 * (lo + eq / 2) / p.length)));
+}
+const rq = r => r == null ? "" : r <= 5 ? "q1" : r <= 10 ? "q2" : r <= 15 ? "q3" : "q4";
+const rt = (r, box) => r == null ? `<span class="rt dim">–</span>` : `<span class="rt ${rq(r)}${box ? " box" : ""}">${r}</span>`;
+const overall = t => { const r = ATTR.map(a => rating(a, t)).filter(x => x != null); return r.length >= 4 ? Math.round(avg(r)) : null; };
+const ringCol = r => r == null ? "var(--line2)" : `var(--r${r <= 5 ? 1 : r <= 10 ? 2 : r <= 15 ? 3 : 4})`;
+const roleTxt = r => r ? r.role + (r.secondary ? " + " + r.secondary : "") : "–";
+const fam = v => v >= 0.4 ? "Natural" : v >= 0.25 ? "Accomplished" : v >= 0.1 ? "Competent" : v > 0 ? "Unconvincing" : "–";
+
+/* ---------- drawing ---------- */
+function field(inner, opts = {}) {
+  const vw = opts.half ? W / 2 : W;                     // half: its own half only (shots)
+  let s = `<svg class="field" viewBox="-6 -6 ${vw * S + 12} ${H * S + 12}" role="img" aria-label="${esc(opts.label || "field")}">`;
+  s += `<rect x="0" y="0" width="${X(W)}" height="${H * S}" rx="6" fill="var(--carpet)" stroke="var(--carpet-line)" stroke-width="2"/>`;
+  if (opts.own) s += `<rect x="0" y="0" width="${X(4.0287)}" height="${H * S}" fill="var(--blue-soft)" opacity=".6"/>`;
+  for (const l of D.field.lines) s += `<line x1="${X(l.x)}" y1="0" x2="${X(l.x)}" y2="${H * S}" stroke="var(--carpet-line)" stroke-width="${l.alliance ? 1.5 : 2}" stroke-dasharray="${l.alliance ? "6 5" : ""}"/>`;
+  for (const e of D.field.elements) s += `<rect x="${X(e.x0)}" y="${Y(e.y1)}" width="${((e.x1 - e.x0) * S).toFixed(1)}" height="${((e.y1 - e.y0) * S).toFixed(1)}" fill="var(--el)" opacity="${e.kind === "solid" ? 1 : .6}" rx="2"/>`;
+  if (opts.rings) for (const r of [2, 3, 4, 5]) s += `<circle cx="${X(D.field.hub[0])}" cy="${Y(D.field.hub[1])}" r="${r * S}" fill="none" stroke="#4a5d8f" stroke-width="1.5" stroke-dasharray="4 6"/><text x="${X(D.field.hub[0] + r * 0.72)}" y="${Y(D.field.hub[1] + r * 0.72)}" font-size="16" fill="var(--dim)">${r} m</text>`;
   return s + inner + "</svg>";
 }
-
 function pathSvg(p, color, label, hidden) {
   if (!p.length) return "";
-  const seen = hidden ? p.slice(1) : p;                  // hidden: the first point is inferred (under the trench), drawn dashed
-  // the line breaks where the robot was not seen for over 0.75 s (or a step needs over 6 m/s: the track jumped): a faint dotted
-  // line joins the two ends, so a lost stretch is not drawn as a drive
+  const seen = hidden ? p.slice(1) : p;
   const runs = [[]], lost = [];
   seen.forEach((q, i) => {
     const pr = seen[i - 1];
-    if (pr && (q[0] - pr[0] > 0.75 || Math.hypot(q[1] - pr[1], q[2] - pr[2]) > 6 * Math.max(q[0] - pr[0], 0.5))) {
-      runs.push([]); lost.push([pr, q]);
-    }
+    if (pr && (q[0] - pr[0] > 0.75 || Math.hypot(q[1] - pr[1], q[2] - pr[2]) > 6 * Math.max(q[0] - pr[0], 0.5))) { runs.push([]); lost.push([pr, q]); }
     runs[runs.length - 1].push(`${X(q[1])},${Y(q[2])}`);
   });
   const a = p[0], b = p[p.length - 1];
-  let s = hidden && p.length > 1 ? `<line x1="${X(a[1])}" y1="${Y(a[2])}" x2="${X(p[1][1])}" y2="${Y(p[1][2])}" stroke="${color}" stroke-width="3" stroke-dasharray="6 6" opacity=".9"/>` : "";
-  for (const [u, v] of lost) s += `<line x1="${X(u[1])}" y1="${Y(u[2])}" x2="${X(v[1])}" y2="${Y(v[2])}" stroke="${color}" stroke-width="2" stroke-dasharray="2 7" opacity=".45"/>`;
-  for (const r of runs) if (r.length > 1) s += `<polyline points="${r.join(" ")}" fill="none" stroke="${color}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>`;
-  if (a[0] <= 0.5) s += `<circle cx="${X(a[1])}" cy="${Y(a[2])}" r="8" fill="var(--panel)" stroke="${color}" stroke-width="4"/>`;   // no circle: not seen at the start
+  let s = hidden && p.length > 1 ? `<line x1="${X(a[1])}" y1="${Y(a[2])}" x2="${X(p[1][1])}" y2="${Y(p[1][2])}" stroke="${color}" stroke-width="3" stroke-dasharray="6 6"/>` : "";
+  for (const [u, v] of lost) s += `<line x1="${X(u[1])}" y1="${Y(u[2])}" x2="${X(v[1])}" y2="${Y(v[2])}" stroke="${color}" stroke-width="2" stroke-dasharray="2 7" opacity=".5"/>`;
+  for (const r of runs) if (r.length > 1) s += `<polyline points="${r.join(" ")}" fill="none" stroke="${color}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".92"/>`;
+  if (a[0] <= 0.5) s += `<circle cx="${X(a[1])}" cy="${Y(a[2])}" r="8" fill="var(--panel)" stroke="${color}" stroke-width="4"/>`;
   s += `<circle cx="${X(b[1])}" cy="${Y(b[2])}" r="6" fill="${color}"/>`;
   if (label) s += `<text x="${X(a[1])}" y="${(+Y(a[2]) - 13).toFixed(1)}" text-anchor="middle" font-size="18" font-family="Barlow Condensed,sans-serif" font-weight="700" fill="${color}">${esc(label)}</text>`;
   return s;
 }
-
-function teamRows(team) {
-  return (D.teams[team] || []).map(k => ({m: matchByKey[k], r: matchByKey[k].robots.find(r => r.team === team)}));
-}
-const SE = D.season;                                   // season numbers from the field results (may be null)
-const nav = on => `<nav class="top"><b>HUNTER EYES · SCOUT</b><span class="tabs"><a href="#" class="${on === "video" ? "on" : ""}">From video</a>${SE ?
-  `<a href="#season" class="${on === "season" ? "on" : ""}">Season</a><a href="#predict" class="${on === "predict" ? "on" : ""}">Predict a match</a>` : ""}</span></nav>`;
-const evName = e => (SE.events[e] || e).replace(/ Regional$/, "");
-const climbTxt = s => { const e = s.end; const parts = [["L3", e.Level3], ["L2", e.Level2], ["L1", e.Level1]].filter(x => x[1]);
-  return parts.length ? parts.map(([l, n]) => `${l} ×${n}`).join(" · ") : "none"; };
-
-function erf(x) { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; }
-const phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
-function predictAlliance(teams) {
-  const M = SE.model; let opr = 0, parts = M.foul_mean, unknown = [];
-  for (const t of teams) {
-    const s = SE.teams[t];
-    if (!s) unknown.push(t);
-    opr += s ? s.opr : M.opr_mean;
-    parts += (s ? s.fuel_rating : M.fuel_mean) + (s ? s.tower_rating : M.tower_mean);
-  }
-  return {score: (opr + parts) / 2, unknown};
-}
-
-function seasonTiles(team) {
-  const s = SE && SE.teams[team];
-  if (!s) return "";
-  return `<section class="panel" style="margin-top:14px"><h2>Season, from the field results</h2>
-  <div class="tiles" style="margin:8px 0 0">
-    <div class="tile"><div class="lbl">Record</div><div class="num">${s.won}–${s.played - s.won}</div><div class="det">${s.played} matches · ${s.events.map(evName).join(", ")}</div></div>
-    <div class="tile"><div class="lbl">FUEL rating</div><div class="num">${f1(s.fuel_rating)}</div><div class="det">its share of alliance FUEL, newest matches count most</div></div>
-    <div class="tile"><div class="lbl">OPR</div><div class="num">${f1(s.opr)}</div><div class="det">points it adds, all its matches</div></div>
-    <div class="tile"><div class="lbl">Alliance FUEL</div><div class="num">${f1(s.alliance_fuel)}</div><div class="det">mean of its alliances</div></div>
-    <div class="tile"><div class="lbl">Climb at the end</div><div class="num" style="font-size:1.45rem">${climbTxt(s)}</div><div class="det">AUTO level 1: ${s.auto_l1} of ${s.played}</div></div>
-  </div><p class="note">Exact from the field: record, climbs. Worked out: FUEL rating and OPR (the field counts FUEL per alliance, not per robot).</p></section>`;
-}
-
-function viewSeason() {
-  const rows = Object.entries(SE.teams).map(([t, s]) => ({team: t, played: s.played, won: s.won, wr: s.won / s.played, fuel: s.fuel_rating, opr: s.opr,
-    afuel: s.alliance_fuel, climbs: s.end.Level1 + s.end.Level2 + s.end.Level3, events: s.events.length, video: !!D.teams[t]}));
-  app.innerHTML = `${nav("season")}<h1>Season 2026: every team at the Turkish regionals</h1>
-  <p class="sub">${rows.length} teams, ${Object.keys(SE.events).length} events (${Object.values(SE.events).map(n => esc(n.replace(/ Regional$/, ""))).join(", ")}), from The Blue Alliance's results.</p>
-  <section class="panel" style="margin-top:16px"><div class="scroll"><table id="st"><thead><tr>
-    <th data-k="team">Team</th><th data-k="fuel" class="n">FUEL rating</th><th data-k="opr" class="n">OPR</th><th data-k="wr" class="n">Record</th>
-    <th data-k="afuel" class="n">Alliance FUEL</th><th data-k="climbs" class="n">Climbs</th><th data-k="events" class="n">Events</th><th>Video</th></tr></thead><tbody></tbody></table></div>
-    <p class="note">Click a column to sort. Climbs: matches it ended on the TOWER. Video: has a page read from match video.</p></section>${accuracy()}`;
-  let key = "fuel", dir = -1;
-  const body = () => {
-    rows.sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
-    document.querySelector("#st tbody").innerHTML = rows.map(r => `<tr><td><a href="#team-${r.team}">${r.team}</a></td><td class="n">${f1(r.fuel)}</td>
-      <td class="n">${f1(r.opr)}</td><td class="n">${r.won}–${r.played - r.won}</td><td class="n">${f1(r.afuel)}</td><td class="n">${r.climbs}</td>
-      <td class="n">${r.events}</td><td>${r.video ? `<span class="pill role">yes</span>` : ""}</td></tr>`).join("");
-  };
-  document.querySelectorAll("#st th[data-k]").forEach(th => th.onclick = () => { dir = key === th.dataset.k ? -dir : -1; key = th.dataset.k; body(); });
-  body();
-}
-
-let picked = {blue: ["", "", ""], red: ["", "", ""]};
-function viewPredict() {
-  const bt = SE.backtest, M = bt.models;
-  const row = (n, k) => M[k] ? `<tr><td>${n}</td><td class="n">${f0(M[k].winner_right * 100)} %</td><td class="n">${M[k].brier.toFixed(3)}</td><td class="n">${f0(M[k].score_mae)}</td></tr>` : "";
-  app.innerHTML = `${nav("predict")}<h1>Predict a match</h1>
-  <p class="sub">Type three team numbers per alliance. The prediction uses each team's whole season.</p>
-  <datalist id="tl">${Object.keys(SE.teams).sort((a, b) => a - b).map(t => `<option value="${t}">`).join("")}</datalist>
-  <div class="score">
-    <div class="side blue"><div class="lbl">Blue</div><div class="pick">${[0, 1, 2].map(i => `<input inputmode="numeric" list="tl" aria-label="Blue team ${i + 1}" data-a="blue" data-i="${i}" value="${esc(picked.blue[i])}">`).join("")}</div>
-      <div class="big" id="pb" style="margin-top:10px">–</div><div class="det">predicted score</div></div>
-    <div class="side red"><div class="lbl">Red</div><div class="pick">${[0, 1, 2].map(i => `<input inputmode="numeric" list="tl" aria-label="Red team ${i + 1}" data-a="red" data-i="${i}" value="${esc(picked.red[i])}">`).join("")}</div>
-      <div class="big" id="pr" style="margin-top:10px">–</div><div class="det">predicted score</div></div>
-  </div>
-  <section class="panel"><div class="lbl">Win chance</div><div class="bar"><div class="b" id="bb" style="width:50%"></div><div class="r" id="rb" style="width:50%"></div></div>
-    <div style="display:flex;justify-content:space-between"><b id="wb" style="color:var(--blue)">–</b><b id="wr" style="color:var(--red)">–</b></div>
-    <p class="unk" id="unk"></p></section>
-  <section class="panel" style="margin-top:14px"><h2>How good is it?</h2>
-    <p class="note" style="margin-top:0">Backtested the honest way: each match predicted only from matches played before it. Tuned on ${bt.tuned_on.map(n => esc(n.replace(/ Regional$/, ""))).join(", ")}; scored on the later ${bt.tested_on.map(n => esc(n.replace(/ Regional$/, ""))).join(", ")} (${M.blend.matches} matches).</p>
-    <div class="scroll"><table><thead><tr><th>Model</th><th class="n">Winner right</th><th class="n">Brier (lower is better)</th><th class="n">Score off by</th></tr></thead><tbody>
-    ${row("This page (OPR and FUEL rating, averaged)", "blend")}${row("OPR alone", "opr")}${row("FUEL rating and climbs alone", "parts")}</tbody></table></div>
-    <p class="note">The three are within each other's noise on ${M.blend.matches} matches. Statbotics' own predictions are the next comparison (its API was down when this page was built). A season average cannot know a breakdown or a bad match: playoff scores ran far above qualification scores at every event.</p></section>`;
-  const upd = () => {
-    const b = predictAlliance(picked.blue.filter(Boolean)), r = predictAlliance(picked.red.filter(Boolean));
-    const full = picked.blue.every(Boolean) && picked.red.every(Boolean);
-    document.getElementById("pb").textContent = full ? f0(b.score) : "–";
-    document.getElementById("pr").textContent = full ? f0(r.score) : "–";
-    const p = full ? phi((b.score - r.score) / SE.model.sigma) : 0.5;
-    document.getElementById("bb").style.width = (p * 100).toFixed(1) + "%";
-    document.getElementById("rb").style.width = ((1 - p) * 100).toFixed(1) + "%";
-    const pc = q => q < 0.01 ? "under 1 %" : q > 0.99 ? "over 99 %" : `${f0(q * 100)} %`;
-    document.getElementById("wb").textContent = full ? `Blue ${pc(p)}` : "–";
-    document.getElementById("wr").textContent = full ? `Red ${pc(1 - p)}` : "–";
-    const unk = [...b.unknown, ...r.unknown];
-    document.getElementById("unk").textContent = unk.length ? `No results for ${unk.join(", ")}: counted as an average team.` : "";
-  };
-  document.querySelectorAll(".pick input").forEach(inp => inp.oninput = () => { picked[inp.dataset.a][+inp.dataset.i] = inp.value.trim(); upd(); });
-  upd();
-}
-
-function viewIndex() {
-  const rows = Object.keys(D.teams).map(t => {
-    const rs = teamRows(t).map(x => x.r);
-    const roles = {}; rs.forEach(r => roles[r.role] = (roles[r.role] || 0) + 1);
-    return {team: t, n: rs.length, fuel: avg(rs.map(r => r.fuel)), auto: avg(rs.map(r => r.auto_fuel)),
-            speed: Math.max(...rs.map(r => r.top_speed || 0)), role: Object.entries(roles).sort((a, b) => b[1] - a[1])[0][0]};
-  });
-  let html = `${nav("video")}
-  <h1>2026 REBUILT: what each robot did</h1>
-  <p class="sub">${D.matches.length} matches, ${rows.length} robots, read from broadcast video by RobotDetector. Every robot is drawn from its own side.</p>
-  <div class="grid g2" style="margin-top:16px">
-  <section class="panel"><h2>Robots</h2><div class="scroll"><table id="tt"><thead><tr>
-    <th data-k="team">Team</th><th data-k="n" class="n">Matches</th><th data-k="fuel" class="n">FUEL / match</th>
-    <th data-k="auto" class="n">AUTO FUEL</th><th data-k="role">Usual role</th><th data-k="speed" class="n">Top m/s</th></tr></thead><tbody></tbody></table></div>
-    <p class="note">Click a column to sort.</p></section>
-  <section class="panel"><h2>Matches</h2><div class="scroll"><table><thead><tr><th>Match</th><th class="n">Blue FUEL</th><th class="n">Red FUEL</th></tr></thead><tbody>
-  ${D.matches.map(m => `<tr><td><a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a></td><td class="n">${f0(m.result.blue_fuel)}</td><td class="n">${f0(m.result.red_fuel)}</td></tr>`).join("")}
-  </tbody></table></div></section></div>
-  ${accuracy()}`;
-  app.innerHTML = html;
-  let key = "fuel", dir = -1;
-  const body = () => {
-    rows.sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
-    document.querySelector("#tt tbody").innerHTML = rows.map(r => `<tr><td><a href="#team-${r.team}">${r.team}</a></td><td class="n">${r.n}</td>
-      <td class="n">${f1(r.fuel)}</td><td class="n">${f1(r.auto)}</td><td><span class="pill role">${esc(r.role)}</span></td><td class="n">${f1(r.speed)}</td></tr>`).join("");
-  };
-  document.querySelectorAll("#tt th[data-k]").forEach(th => th.onclick = () => { dir = key === th.dataset.k ? -dir : -1; key = th.dataset.k; body(); });
-  body();
-}
-
-function viewTeam(team) {
-  const tr = teamRows(team);
-  if (!tr.length) {
-    if (!(SE && SE.teams[team])) return notFound();
-    app.innerHTML = `${nav("")}<h1>Team ${esc(team)}</h1><p class="sub">No match video read for this team yet: field results only.</p>${seasonTiles(team)}${accuracy()}`;
-    return;
-  }
-  const rs = tr.map(x => x.r);
-  const shooter = rs.map(r => r.shooter).find(Boolean);
-  const routes = {trench: 0, bump: 0};
-  rs.forEach(r => { routes.trench += (r.routes || {}).trench || 0; routes.bump += (r.routes || {}).bump || 0; });
-  const zone = k => avg(rs.map(r => (r.zones || {})[k]));
-  let autos = "", spots = "", heat = "", legend = "";
-  tr.forEach(({m, r}, i) => {
-    const c = COL[i % COL.length];
-    autos += r.auto.suspect ? "" : pathSvg(r.auto.path, c, "", r.auto.hidden);
-    for (const s of r.spots) spots += `<circle cx="${X(s[0])}" cy="${Y(s[1])}" r="${(4 + 5 * Math.sqrt(s[2])).toFixed(1)}" fill="${c}" fill-opacity=".45" stroke="${c}" stroke-width="1.5"/>`;
-    legend += `<span><i style="background:${c}"></i>${esc(mname(m.key))}</span>`;
-  });
+function heatSvg(rs) {
   const cells = {}; rs.forEach(r => r.heat.forEach(([x, y, n]) => cells[x + "," + y] = (cells[x + "," + y] || 0) + n));
-  const mx = Math.max(1, ...Object.values(cells)), cs = D.field.cell;
+  const mx = Math.max(1, ...Object.values(cells)), cs = D.field.cell; let s = "";
   for (const [k, n] of Object.entries(cells)) {
     const [x, y] = k.split(",").map(Number);
-    heat += `<rect x="${X(x * cs)}" y="${Y((y + 1) * cs)}" width="${cs * S}" height="${cs * S}" fill="rgb(var(--heat))" fill-opacity="${(0.08 + 0.85 * Math.sqrt(n / mx)).toFixed(2)}"/>`;
+    s += `<rect x="${X(x * cs)}" y="${Y((y + 1) * cs)}" width="${cs * S}" height="${cs * S}" fill="rgb(var(--heat))" fill-opacity="${(0.06 + 0.85 * Math.sqrt(n / mx)).toFixed(2)}"/>`;
   }
-  const sus = tr.filter(x => x.r.auto.suspect);
-  const ss = SE && SE.teams[team];
-  app.innerHTML = `${nav("")}
-  <h1>Team ${esc(team)}</h1>
-  <p class="sub">${rs.length} match${rs.length > 1 ? "es" : ""}: ${tr.map(({m}) => `<a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a>`).join(", ")}</p>
-  <div class="tiles">
-    <div class="tile"><div class="lbl">FUEL / match</div><div class="num">${f1(avg(rs.map(r => r.fuel)))}</div><div class="det">${rs.map(r => f0(r.fuel)).join(" · ")}</div></div>
-    <div class="tile"><div class="lbl">AUTO FUEL</div><div class="num">${f1(avg(rs.map(r => r.auto_fuel)))}</div><div class="det">${rs.map(r => f0(r.auto_fuel)).join(" · ")}</div></div>
-    <div class="tile"><div class="lbl">Role</div><div class="num" style="font-size:1.45rem">${esc(roleTxt(rs[0]))}</div><div class="det">${rs.length > 1 ? "first match; all below" : esc(rs[0].why || "")}</div></div>
-    <div class="tile"><div class="lbl">Top speed</div><div class="num">${f1(Math.max(...rs.map(r => r.top_speed || 0)))}</div><div class="det">m/s · accel ${f1(avg(rs.map(r => r.accel)))} m/s²</div></div>
-    <div class="tile"><div class="lbl">Cycles</div><div class="num">${f1(avg(rs.map(r => r.cycles)))}</div><div class="det">median ${f0(avg(rs.map(r => r.cycle_sec)))} s a trip</div></div>
-    <div class="tile"><div class="lbl">Routes</div><div class="num" style="font-size:1.45rem">${routes.trench} trench · ${routes.bump} bump</div><div class="det">hub lines crossed</div></div>
-    <div class="tile"><div class="lbl">Time in zones</div><div class="num" style="font-size:1.45rem">${f0(zone("own"))} · ${f0(zone("neutral"))} · ${f0(zone("opp"))} %</div><div class="det">own · neutral · theirs</div></div>
-    <div class="tile"><div class="lbl">Climb · shooter</div><div class="num" style="font-size:1.45rem">${ss ? climbTxt(ss) : "–"} · ${esc(shooter || "–")}</div><div class="det">climb: field record, season; shooter only if marked</div></div>
-  </div>
-  ${seasonTiles(team)}
-  <div class="grid g2">
-    <section class="panel"><h3>AUTO paths</h3>${field(autos, {label: "AUTO paths", own: true})}
-      <div class="legend">${legend}<span>○ start · ● end · dashed: hidden under the trench, start inferred from its starting line · dotted: not seen · no ○: first seen later</span></div>
-      ${sus.length ? `<p class="flag">Not drawn: ${sus.map(x => esc(mname(x.m.key))).join(", ")}, whose track starts on the other half (another robot's track).</p>` : ""}</section>
-    <section class="panel"><h3>Where its FUEL went in from</h3>${field(spots, {label: "shooting spots", own: true})}
-      <div class="legend">${legend}<span>bigger: more FUEL</span></div><p class="note">${tr.some(x => x.r.spots_from === "balls") ? "Where the robot was 1 s before each tracked ball it shot went in (bigger: more balls from there)." : "Where the robot was in the 3 s before each FUEL credited to it."}</p></section>
-    <section class="panel"><h3>Where it spent the match</h3>${field(heat, {label: "heat map", own: true})}<p class="note">All matches, 0.5 m cells; the stronger the colour, the longer it was there. Its own alliance zone is shaded.</p></section>
-    <section class="panel"><h3>AUTO in each match</h3><div class="scroll"><table><thead><tr><th>Match</th><th>Start</th><th class="n">Driven m</th><th>Reached</th><th class="n">FUEL</th><th class="n">Seen</th></tr></thead><tbody>
-      ${tr.map(({m, r}) => `<tr><td>${esc(mname(m.key))}</td><td>${esc(r.auto.suspect ? "?" : r.auto.start_side || "not seen")}</td><td class="n">${f1(r.auto.distance)}</td>
-      <td>${esc(r.auto.furthest || "–")}</td><td class="n">${f1(r.auto_fuel)}</td><td class="n">${f0((r.auto.coverage || 0) * 100)} %</td></tr>`).join("")}
-      </tbody></table></div><p class="note">Start side as its drivers see it.</p></section>
-  </div>
-  <section class="panel" style="margin-top:14px"><h2>Match by match</h2><div class="scroll"><table><thead><tr>
-    <th>Match</th><th>Alliance</th><th class="n">FUEL</th><th>Role</th><th class="n">Top m/s</th><th class="n">Cycles</th><th class="n">Tracked</th><th class="n">Bumper read</th></tr></thead><tbody>
-    ${tr.map(({m, r}) => `<tr><td><a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a></td><td><span class="pill ${r.alliance}">${r.alliance}</span></td>
-      <td class="n">${f1(r.fuel)}</td><td>${esc(roleTxt(r))}${r.idle_from ? ` <span class="pill warn">stopped ${f0(r.idle_from)} s</span>` : ""}</td>
-      <td class="n">${f1(r.top_speed)}</td><td class="n">${f0(r.cycles)}</td><td class="n">${f0(r.coverage)} %</td><td class="n">${f0(r.named_pct)} %${(r.named_pct ?? 0) < 50 ? ` <span class="pill warn" title="Its bumper number was read in under half the frames: the name comes from elimination (the only robot of its alliance left), so check this match's video before trusting it.">by elimination</span>` : ""}</td></tr>`).join("")}
-  </tbody></table></div><p class="note">Bumper read: share of frames where its number was read from the bumper. Under half, the robot was named by elimination.</p></section>
-  ${accuracy()}`;
+  return s;
+}
+const hbar = (l, v, max, txt) => `<div class="hbar"><span class="l">${esc(l)}</span><span class="b"><i style="width:${max ? Math.min(100, 100 * (v || 0) / max).toFixed(1) : 0}%"></i></span><span class="v">${txt}</span></div>`;
+const strip = tl => `<div class="strip">${tl.map(([a, b, r]) => `<i title="${esc(r)} ${f0(a)}–${f0(b)} s" style="width:${(100 * (b - a) / 163).toFixed(2)}%;background:${RCOL[r] || "var(--dim)"}"></i>`).join("")}</div>`;
+
+/* ---------- top bar ---------- */
+const topbar = on => `<header class="top"><span class="brand">HUNTER <i>EYES</i> · SCOUT</span><nav>
+  <a href="#" class="${on === "teams" ? "on" : ""}">Teams</a><a href="#matches" class="${on === "matches" ? "on" : ""}">Matches</a>${SE ? `<a href="#predict" class="${on === "predict" ? "on" : ""}">Predict</a>` : ""}<a href="#trust" class="${on === "trust" ? "on" : ""}">Accuracy</a></nav>
+  <input id="q" type="search" placeholder="Team number or name" aria-label="Find a team" list="allteams"><datalist id="allteams">${ALLT.map(t => `<option value="${t}">${esc(info(t).name || "")}</option>`).join("")}</datalist></header>`;
+function bindSearch() {
+  const q = document.getElementById("q");
+  q.onkeydown = e => { if (e.key !== "Enter") return; const v = q.value.trim().toLowerCase(); if (!v) return;
+    const hit = ALLT.find(t => t === v) || ALLT.find(t => (info(t).name || "").toLowerCase().includes(v)); if (hit) location.hash = "team-" + hit; };
+  q.onchange = () => { if (ALLT.includes(q.value.trim())) location.hash = "team-" + q.value.trim(); };
 }
 
+/* ---------- Teams (the scouting list) ---------- */
+let LF = {video: false, role: "", text: "", key: "ovr", dir: -1};
+function viewTeams() {
+  const rows = ALLT.map(t => {
+    const v = VID[t], s = SEA[t];
+    return {team: t, name: info(t).name || "", n: v ? v.n : 0, role: v ? v.role : null, fuel: v && v.fuel, auto: v && v.auto, top: v && v.top, def: v && v.opp_on,
+      range: v && v.range, frate: s && s.fuel_rating, opr: s && s.opr, played: s ? s.played : 0, won: s ? s.won : 0, wr: s && s.winRate, climb: s && s.climbPts,
+      best: s ? s.best : 0, ovr: overall(t)};
+  });
+  app.innerHTML = `${topbar("teams")}<h1>Scouting database</h1>
+  <p class="muted" style="margin:6px 0 14px">${ALLT.length} teams at the 2026 Turkish regionals (field results, The Blue Alliance) · ${Object.keys(D.teams).length} read from match video in ${D.matches.length} matches (RobotDetector). Ratings 1–20 rank each number against every team that has it.</p>
+  <section class="panel"><div class="filters">
+    <label><input type="checkbox" id="fv" ${LF.video ? "checked" : ""}> Read from video only</label>
+    <select id="fr" aria-label="Role"><option value="">Any role</option>${["cycler", "stealer", "defender", "passer"].map(r => `<option ${LF.role === r ? "selected" : ""}>${r}</option>`).join("")}</select>
+    <input type="text" id="ft" placeholder="Filter" value="${esc(LF.text)}" aria-label="Filter teams">
+    <span class="muted" id="fc"></span></div>
+  <div class="scroll"><table id="tt"><thead><tr>
+    <th data-k="team">Team</th><th data-k="name">Name</th><th data-k="ovr" class="n">Rating</th><th data-k="n" class="n">Video</th><th data-k="role">Role</th>
+    <th data-k="fuel" class="n">FUEL/m</th><th data-k="auto" class="n">AUTO</th><th data-k="range" class="n">Range</th><th data-k="top" class="n">Top m/s</th><th data-k="def" class="n">Def %</th>
+    <th data-k="frate" class="n">FUEL rtg</th><th data-k="opr" class="n">OPR</th><th data-k="wr" class="n">Record</th><th data-k="climb" class="n">Climb</th></tr></thead><tbody></tbody></table></div>
+  <p class="note">Click a column to sort. Coloured numbers: the team's 1–20 rating for that column. FUEL/m, AUTO, range, top speed and defence come from match video; FUEL rating, OPR, record and climb from the field's results. Climb: points a match from the TOWER (best level reached in brackets).</p></section>`;
+  bindSearch();
+  const A = Object.fromEntries(ATTR.map(a => [a.k, a]));
+  const cell = (k, t, txt) => { const r = A[k] ? rating(A[k], t) : null; return `<td class="n">${r == null ? txt : `<span class="rt ${rq(r)}" style="font-size:.95rem" title="rating ${r}">${txt}</span>`}</td>`; };
+  const body = () => {
+    let rs = rows.filter(r => (!LF.video || r.n) && (!LF.role || r.role === LF.role) &&
+      (!LF.text || r.team.includes(LF.text) || r.name.toLowerCase().includes(LF.text.toLowerCase())));
+    rs.sort((a, b) => { const x = a[LF.key], y = b[LF.key]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * LF.dir; });
+    document.getElementById("fc").textContent = `${rs.length} teams`;
+    document.querySelector("#tt tbody").innerHTML = rs.map(r => `<tr><td><a href="#team-${r.team}"><b>${r.team}</b></a></td><td>${esc(r.name)}</td>
+      <td class="n">${rt(r.ovr, true)}</td><td class="n">${r.n ? `<span class="pill eye">${r.n}</span>` : `<span class="dim">–</span>`}</td><td>${r.role ? `<span class="pill role" style="border-color:${RCOL[r.role] || ""}">${esc(r.role)}</span>` : ""}</td>
+      ${cell("fuel", r.team, f1(r.fuel))}${cell("auto", r.team, f1(r.auto))}<td class="n">${r.range == null ? "–" : f1(r.range) + " m"}</td>${cell("top", r.team, f1(r.top))}${cell("def", r.team, f0(r.def))}
+      ${cell("frate", r.team, f1(r.frate))}${cell("opr", r.team, f1(r.opr))}<td class="n">${r.played ? `${r.won}–${r.played - r.won}` : "–"}</td>${cell("climb", r.team, r.played ? `${f1(r.climb)}${r.best ? ` (${LV[r.best]})` : ""}` : "–")}</tr>`).join("");
+    document.querySelectorAll("#tt th").forEach(th => th.classList.toggle("sorted", th.dataset.k === LF.key));
+  };
+  document.querySelectorAll("#tt th[data-k]").forEach(th => th.onclick = () => { LF.dir = LF.key === th.dataset.k ? -LF.dir : (th.dataset.k === "team" || th.dataset.k === "name" ? 1 : -1); LF.key = th.dataset.k; body(); });
+  document.getElementById("fv").onchange = e => { LF.video = e.target.checked; body(); };
+  document.getElementById("fr").onchange = e => { LF.role = e.target.value; body(); };
+  document.getElementById("ft").oninput = e => { LF.text = e.target.value.trim(); body(); };
+  body();
+}
+
+/* ---------- a team's profile ---------- */
+let TAB = "overview";
+function scoutReport(t) {
+  const v = VID[t], s = SEA[t], lines = [], plus = [], minus = [];
+  for (const a of ATTR) { const r = rating(a, t); if (r == null) continue; if (r >= 15) plus.push([r, a.n]); if (r <= 5) minus.push([r, a.n]); }
+  plus.sort((a, b) => b[0] - a[0]); minus.sort((a, b) => a[0] - b[0]);
+  if (v) {
+    const fams = Object.entries(v.roleShares).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.1).map(x => x[0]);
+    lines.push(`Plays as a <b>${esc(v.role || "–")}</b>${fams.length > 1 ? `, also ${fams.filter(x => x !== v.role).map(esc).join(" and ")}` : ""}.`);
+    if (v.fuel != null) lines.push(`Scores <b>${f1(v.fuel)}</b> FUEL a match (${pc(v.share)} of its alliance's), <b>${f1(v.auto)}</b> of it in AUTO.`);
+    if (v.range != null) lines.push(`Shoots from a median <b>${f1(v.range)} m</b> from the hub${v.onmove != null ? `, <b>${pc(v.onmove)}</b> of its shots on the move` : ""}.`);
+    const tot = v.routes.trench + v.routes.bump;
+    if (tot) lines.push(`Crosses by the ${v.routes.trench >= v.routes.bump ? "trench" : "bump"} (${v.routes.trench} trench, ${v.routes.bump} bump).`);
+    if (v.opp_on >= 15) lines.push(`Spends <b>${pc(v.opp_on)}</b> of the time their hub is on in their zone: expect defence.`);
+    if (v.idle) lines.push(`<span class="minus">Stopped for good in ${v.idle} of ${v.n} matches.</span>`);
+  }
+  if (s) {
+    lines.push(`Season: <b>${s.won}–${s.played - s.won}</b> in ${s.played} matches at ${s.events.map(evName).join(", ")}.`);
+    const c = s.end.Level1 + s.end.Level2 + s.end.Level3;
+    lines.push(c ? `Climbed at the end in ${c} of ${s.played} (best ${LV[s.best]})${s.auto_l1 ? `, and in AUTO ${s.auto_l1} times` : ""}.` : `Never climbed at the end.`);
+  }
+  return `<div class="report">${lines.map(l => `<p>${l}</p>`).join("")}
+    ${plus.length ? `<h3>Strengths</h3><ul class="clean">${plus.slice(0, 4).map(([r, n]) => `<li class="plus">▲ ${esc(n)} ${rt(r)}</li>`).join("")}</ul>` : ""}
+    ${minus.length ? `<h3>Weaknesses</h3><ul class="clean">${minus.slice(0, 4).map(([r, n]) => `<li class="minus">▼ ${esc(n)} ${rt(r)}</li>`).join("")}</ul>` : ""}
+    ${v ? `<p class="note">From ${v.n} video match${v.n > 1 ? "es" : ""} (tracked ${pc(v.cover)} of the time) and the field's results.</p>` : `<p class="note">No match video read yet: the field's results only.</p>`}</div>`;
+}
+function attrsPanel(t) {
+  const groups = [...new Set(ATTR.map(a => a.g))];
+  return groups.map(g => `<div class="ghead">${g}</div><div>${ATTR.filter(a => a.g === g).map(a => { const v = a.get(t), r = rating(a, t);
+    return `<div class="attr"><span class="nm">${esc(a.n)} <span class="dim" title="${a.src === "v" ? "from match video" : "from the field's results"}">${a.src === "v" ? "◉" : "▤"}</span></span><span class="v">${v == null || isNaN(v) ? "" : a.fmt(v)}</span>${rt(r, true)}</div>`; }).join("")}</div>`).join("") +
+    `<p class="note">◉ from match video · ▤ from the field's results. 1–20 against every team with that number.</p>`;
+}
+function viewTeam(t) {
+  const v = VID[t], s = SEA[t], inf = info(t);
+  if (!v && !s) return notFound();
+  const tr = teamRows(t), rs = tr.map(x => x.r), ov = overall(t);
+  const tabs = [["overview", "Overview"], ["shooting", "Shooting"], ["movement", "Movement"], ["auto", "AUTO"], ["matches", "Matches"]];
+  app.innerHTML = `${topbar("")}
+  <div class="hero"><div class="no">${esc(t)}</div><div class="who"><div class="nick">${esc(inf.name || "Team " + t)}</div>
+    <div class="meta">${esc([inf.city, inf.country].filter(Boolean).join(", "))}${inf.rookie ? ` · since ${inf.rookie}` : ""}${s ? ` · ${s.events.map(evName).join(", ")}` : ""}</div>
+    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${v && v.role ? `<span class="pill role" style="border-color:${RCOL[v.role]}">${esc(v.role)}</span>` : ""}${v ? `<span class="pill eye">${v.n} video match${v.n > 1 ? "es" : ""}</span>` : `<span class="pill warn">no video yet</span>`}${v && v.shooter ? `<span class="pill role">${esc(v.shooter)} shooter</span>` : ""}</div></div>
+    <div class="ring" style="border-color:${ringCol(ov)}"><div>${ov ?? "–"}<small>RATING</small></div></div></div>
+  <div class="keys">
+    <div class="key"><div class="lbl">FUEL / match</div><div class="num">${f1(v && v.fuel)}</div><div class="det">${v ? rs.map(r => f0(r.fuel)).join(" · ") : "no video"}</div></div>
+    <div class="key"><div class="lbl">AUTO FUEL</div><div class="num">${f1(v && v.auto)}</div><div class="det">${v ? rs.map(r => f0(r.auto_fuel)).join(" · ") : ""}</div></div>
+    <div class="key"><div class="lbl">Range</div><div class="num">${v && v.range != null ? f1(v.range) : "–"}</div><div class="det">m, median shot</div></div>
+    <div class="key"><div class="lbl">Record</div><div class="num">${s ? `${s.won}–${s.played - s.won}` : "–"}</div><div class="det">${s ? `${s.played} matches` : ""}</div></div>
+    <div class="key"><div class="lbl">Climb</div><div class="num">${s ? (s.best ? LV[s.best] : "none") : "–"}</div><div class="det">${s ? `${f1(s.climbPts)} pts a match` : ""}</div></div>
+    <div class="key"><div class="lbl">FUEL rating · OPR</div><div class="num">${s ? `${f0(s.fuel_rating)} · ${f0(s.opr)}` : "–"}</div><div class="det">season</div></div>
+  </div>
+  <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-t="${k}" class="${TAB === k ? "on" : ""}">${n}</button>`).join("")}</div>
+  <div id="tab"></div>`;
+  bindSearch();
+  const show = k => { TAB = k; document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === k)); document.getElementById("tab").innerHTML = TABS[k](t, v, s, tr, rs); };
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.t));
+  show(TAB);
+}
+const noVideo = `<div class="empty">No match video read for this team yet. Its season numbers are under Overview and Matches.</div>`;
+const TABS = {
+  overview(t, v, s, tr, rs) {
+    const fams = v ? Object.entries(v.roleShares).sort((a, b) => b[1] - a[1]) : [];
+    return `<div class="ov">
+      <section class="panel"><h2>Attributes</h2>${attrsPanel(t)}</section>
+      <section class="panel"><h2>Positions</h2>${v ? `${field(heatSvg(rs), {own: true, label: "where it plays"})}
+        <div style="margin-top:10px">${fams.map(([k, x]) => `<div class="fam"><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${RCOL[k] || "var(--dim)"};margin-right:6px"></i>${esc(k)}</span><span class="bar"><i style="width:${(100 * x).toFixed(0)}%;background:${RCOL[k] || "var(--accent)"}"></i></span><span class="lv">${fam(x)}</span></div>`).join("")}</div>
+        <p class="note">Heat map: where it spent its matches, from its own side (own zone shaded). Familiarity: its share of 10 s stretches in each role.</p>` : noVideo}</section>
+      <section class="panel"><h2>Scout report</h2>${scoutReport(t)}</section></div>`;
+  },
+  shooting(t, v, s, tr, rs) {
+    if (!v) return noVideo;
+    let dots = ""; for (const sh of v.shots) dots += `<circle cx="${X(sh[0])}" cy="${Y(sh[1])}" r="${(3 + 4 * Math.sqrt(sh[5])).toFixed(1)}" fill="${PCOL[sh[4]]}" fill-opacity=".7" stroke="${PCOL[sh[4]]}" stroke-width="1"/>`;
+    const bins = [0, 1, 2, 3, 4, 5, 6, 99], hist = bins.slice(0, -1).map((b, i) => sum(v.shots.filter(sh => sh[2] >= b && sh[2] < bins[i + 1]).map(sh => sh[5])));
+    const hmax = Math.max(1, ...hist), pmax = Math.max(1, ...v.periods.map(x => x || 0));
+    const hasBalls = rs.some(r => r.spots_from === "balls");
+    return `<div class="grid g2">
+      <section class="panel"><h2>Every shot</h2>${field(dots, {own: true, rings: true, half: true, label: "shots"})}
+        <div class="legend">${PER.map((p, i) => `<span><i style="background:${PCOL[i]}"></i>${p}</span>`).join("")}</div>
+        <p class="note">${hasBalls ? `${v.nshots} tracked balls that went in, each where the robot was 1 s before (bigger: the robot alone had it). Rings: distance to the hub.` : "Where the robot was in the 3 s before each FUEL credited to it."}</p></section>
+      <section class="panel"><h2>Range</h2>${hist.map((h, i) => hbar(i === 6 ? "6 m +" : `${bins[i]}–${bins[i + 1]} m`, h, hmax, f0(h))).join("")}
+        <div class="keys" style="margin-top:14px"><div class="key"><div class="lbl">Median range</div><div class="num">${f1(v.range)}</div><div class="det">m from the hub's centre</div></div>
+        <div class="key"><div class="lbl">On the move</div><div class="num">${pc(v.onmove)}</div><div class="det">of shots, faster than 0.5 m/s</div></div>
+        <div class="key"><div class="lbl">Tracked shots</div><div class="num">${v.nshots}</div><div class="det">balls seen going in</div></div></div>
+        <h2 style="margin-top:6px">FUEL by period</h2>${PER.map((p, i) => hbar(p, v.periods[i], pmax, f1(v.periods[i]))).join("")}
+        <p class="note">Average per match. Each alliance's FUEL per period is the field's exact count; this robot's part of it comes from the video.</p></section></div>
+      <section class="panel" style="margin-top:14px"><h2>FUEL by period, match by match</h2><div class="scroll"><table><thead><tr><th>Match</th>${PER.map(p => `<th class="n">${p}</th>`).join("")}<th class="n">Total</th><th class="n">Video read</th></tr></thead><tbody>
+        ${tr.map(({m, r}) => `<tr><td><a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a></td>${r.periods.map(x => `<td class="n">${f1(x)}</td>`).join("")}<td class="n"><b>${f1(r.fuel)}</b></td><td class="n dim">${f1(r.fuel_video)}</td></tr>`).join("")}
+        </tbody></table></div><p class="note">Total: scaled to the field's count. Video read: what the video's score board counter gave it before scaling.</p></section>`;
+  },
+  movement(t, v, s, tr, rs) {
+    if (!v) return noVideo;
+    const z = v.zones, zo = v.zones_on;
+    return `<div class="grid g2">
+      <section class="panel"><h2>Heat map</h2>${field(heatSvg(rs), {own: true, label: "heat map"})}<p class="note">All its video matches, 0.5 m cells, from its own side.</p></section>
+      <section class="panel"><h2>Zones</h2><div class="scroll"><table><thead><tr><th></th><th class="n">Own</th><th class="n">Neutral</th><th class="n">Theirs</th></tr></thead><tbody>
+        <tr><td>Whole match</td>${z.map(x => `<td class="n">${pc(x)}</td>`).join("")}</tr><tr><td>Our hub on</td>${zo.map(x => `<td class="n">${pc(x)}</td>`).join("")}</tr></tbody></table></div>
+        <h3>In their zone</h3>${hbar("hub on", v.opp_on, 50, pc(v.opp_on))}${hbar("hub off", v.opp_off, 50, pc(v.opp_off))}
+        <p class="note">Their hub on: defending. Off: collecting their FUEL (stealing).</p>
+        <h3>Routes over the hub lines</h3>${hbar("trench", v.routes.trench, Math.max(1, v.routes.trench, v.routes.bump, v.routes.other), v.routes.trench)}${hbar("bump", v.routes.bump, Math.max(1, v.routes.trench, v.routes.bump, v.routes.other), v.routes.bump)}${hbar("other", v.routes.other, Math.max(1, v.routes.trench, v.routes.bump, v.routes.other), v.routes.other)}
+        <h3>Drive</h3>${hbar("top", v.top, 5, f1(v.top) + " m/s")}${hbar("accel", v.accel, 15, f1(v.accel))}${hbar("moving", v.moving, 100, pc(v.moving))}${hbar("cycle", v.cycle_sec, 60, f0(v.cycle_sec) + " s")}
+        <p class="note">Top speed and acceleration: 95th percentile. Cycle: median time between returns to its own zone.</p></section></div>
+      <section class="panel" style="margin-top:14px"><h2>Role, 10 s at a time</h2><div class="scroll"><table><thead><tr><th>Match</th><th>Role</th><th>0 s · · · 163 s</th></tr></thead><tbody>
+        ${tr.map(({m, r}) => `<tr><td><a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a></td><td>${esc(roleTxt(r))}${r.idle_from != null ? ` <span class="pill warn">stopped ${f0(r.idle_from)} s</span>` : ""}</td><td style="width:60%">${strip(r.timeline)}</td></tr>`).join("")}
+        </tbody></table></div><div class="legend">${Object.entries(RCOL).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}</div></section>`;
+  },
+  auto(t, v, s, tr, rs) {
+    if (!v) return noVideo;
+    let autos = "", legend = "";
+    tr.forEach(({m, r}, i) => { const c = MCOL[i % MCOL.length]; autos += r.auto.suspect ? "" : pathSvg(r.auto.path, c, "", r.auto.hidden); legend += `<span><i style="background:${c}"></i>${esc(mname(m.key))}</span>`; });
+    const sus = tr.filter(x => x.r.auto.suspect);
+    return `<div class="grid g2">
+      <section class="panel"><h2>AUTO paths</h2>${field(autos, {own: true, label: "AUTO paths"})}<div class="legend">${legend}</div>
+        <p class="note">○ start · ● where AUTO ended · dashed: hidden under the trench, start inferred from its starting line · dotted: not seen · no ○: first seen later.</p>
+        ${sus.length ? `<p class="flag">Not drawn: ${sus.map(x => esc(mname(x.m.key))).join(", ")} (its track starts on the other half: another robot's).</p>` : ""}</section>
+      <section class="panel"><h2>Each AUTO</h2><div class="scroll"><table><thead><tr><th>Match</th><th>Start</th><th class="n">Driven</th><th>Reached</th><th class="n">Trench</th><th class="n">Bump</th><th class="n">FUEL</th><th>Climb</th><th class="n">Seen</th></tr></thead><tbody>
+        ${tr.map(({m, r}) => `<tr><td>${esc(mname(m.key))}</td><td>${esc(r.auto.suspect ? "?" : r.auto.start_side || (r.auto.hidden ? "hidden" : "not seen"))}</td><td class="n">${f1(r.auto.distance)} m</td>
+        <td>${esc(r.auto.furthest || "–")}</td><td class="n">${f0((r.auto.crossings || {}).trench)}</td><td class="n">${f0((r.auto.crossings || {}).bump)}</td><td class="n"><b>${f1(r.auto_fuel)}</b></td><td>${towerLv(r.tower_auto)}</td><td class="n">${pc((r.auto.coverage || 0) * 100)}</td></tr>`).join("")}
+        </tbody></table></div><p class="note">Start side as its drivers see it. FUEL: its part of the field's AUTO count. Climb: the field's record.</p>
+        ${s ? `<p class="note">Season: climbed in AUTO in ${s.auto_l1} of ${s.played} matches.</p>` : ""}</section></div>`;
+  },
+  matches(t, v, s, tr, rs) {
+    const vid = v ? `<section class="panel"><h2>Read from video</h2><div class="scroll"><table><thead><tr><th>Match</th><th></th><th class="n">FUEL</th><th class="n">AUTO</th><th>Role</th><th class="n">Range</th><th class="n">Top m/s</th><th class="n">Cycles</th><th class="n">Def %</th><th>Climb</th><th class="n">Tracked</th><th class="n">Bumper read</th></tr></thead><tbody>
+      ${tr.map(({m, r}) => { const ds = r.shots.map(x => x[2]); return `<tr><td><a href="#match-${esc(m.key)}">${esc(mname(m.key))}</a></td><td><span class="pill ${r.alliance}">${r.alliance}</span></td>
+      <td class="n"><b>${f1(r.fuel)}</b></td><td class="n">${f1(r.auto_fuel)}</td><td>${esc(roleTxt(r))}${r.idle_from != null ? ` <span class="pill warn">stopped ${f0(r.idle_from)} s</span>` : ""}</td><td class="n">${ds.length ? f1(median(ds)) + " m" : "–"}</td>
+      <td class="n">${f1(r.top_speed)}</td><td class="n">${f0(r.cycles)}</td><td class="n">${f0(r.opp_on)}</td><td>${towerLv(r.tower_end)}</td><td class="n">${pc(r.coverage)}</td>
+      <td class="n">${pc(r.named_pct)}${(r.named_pct ?? 0) < 50 ? ` <span class="pill warn" title="Bumper number read in under half the frames: named by elimination (the only robot of its alliance left); check the video before trusting it.">by elimination</span>` : ""}</td></tr>`; }).join("")}
+      </tbody></table></div><p class="note">Tracked: share of the match it was followed. Bumper read: share of frames its number was read.</p></section>` : "";
+    const sea = s ? `<section class="panel" style="margin-top:14px"><h2>Every match, from the field</h2><div class="scroll"><table><thead><tr><th>Match</th><th></th><th>With</th><th>Against</th><th class="n">Score</th><th>Result</th><th class="n">Alliance FUEL</th><th>AUTO climb</th><th>End climb</th><th></th></tr></thead><tbody>
+      ${s.ms.map(x => { const vk = (D.teams[t] || []).find(k => matchByKey[k].tba === x.key); return `<tr><td>${esc(tbaName(x.key))}</td><td><span class="pill ${x.a}">${x.a}</span></td>
+      <td>${x.partners.map(p => `<a href="#team-${p}">${p}</a>`).join(", ")}</td><td>${x.opp.map(p => `<a href="#team-${p}">${p}</a>`).join(", ")}</td>
+      <td class="n">${x.my}–${x.op}</td><td>${x.tie ? "draw" : x.won ? `<b style="color:var(--r4)">won</b>` : `<span style="color:var(--r1)">lost</span>`}</td><td class="n">${f0(x.fuel)}</td><td>${LV[x.ta]}</td><td>${LV[x.te]}</td>
+      <td>${vk ? `<a href="#match-${esc(vk)}" class="pill eye">video</a>` : ""}</td></tr>`; }).join("")}
+      </tbody></table></div><p class="note">The field's record (The Blue Alliance). FUEL is counted per alliance; climbs per robot.</p></section>` : "";
+    return vid + sea || noVideo;
+  },
+};
+
+/* ---------- a match ---------- */
 function viewMatch(key) {
   const m = matchByKey[key];
   if (!m) return notFound();
@@ -319,7 +452,6 @@ function viewMatch(key) {
   let autos = "";
   for (const r of m.robots) {
     if (r.auto.suspect || !r.auto.path.length) continue;
-    // drawn on the real field: blue as is, red turned back
     const p = r.alliance === "blue" ? r.auto.path : r.auto.path.map(q => [q[0], W - q[1], H - q[2]]);
     autos += pathSvg(p, r.alliance === "blue" ? "var(--blue)" : "var(--red)", r.team, r.auto.hidden);
   }
@@ -328,42 +460,99 @@ function viewMatch(key) {
   const line = (i, c) => `<polyline points="${m.fuel.map(f => `${px(f[0])},${py(f[i] || 0)}`).join(" ")}" fill="none" stroke="${c}" stroke-width="2.5"/>`;
   let chart = `<svg viewBox="0 0 ${cw} ${ch}" style="width:100%;height:auto" role="img" aria-label="FUEL over time">`;
   for (const t of [0, 20, 23, 33, 58, 83, 108, 133, 163]) chart += `<line x1="${px(t)}" y1="12" x2="${px(t)}" y2="${ch - 24}" stroke="var(--line)"/>`;
-  for (const [t, l] of [[0, "AUTO"], [33, "S1"], [58, "S2"], [83, "S3"], [108, "S4"], [133, "END"]]) chart += `<text x="${(+px(t) + 4).toFixed(1)}" y="${ch - 8}" font-size="11" fill="var(--muted)">${l}</text>`;
+  for (const [t, l] of [[0, "AUTO"], [23, "TR"], [33, "S1"], [58, "S2"], [83, "S3"], [108, "S4"], [133, "END"]]) chart += `<text x="${(+px(t) + 4).toFixed(1)}" y="${ch - 8}" font-size="11" fill="var(--muted)">${l}</text>`;
   for (let v = 0; v <= top; v += Math.ceil(top / 4 / 10) * 10) chart += `<text x="34" y="${(+py(v) + 4).toFixed(1)}" font-size="11" text-anchor="end" fill="var(--muted)">${v}</text>`;
   chart += line(1, "var(--blue)") + line(2, "var(--red)") + "</svg>";
-  const table = a => `<div class="scroll"><table><thead><tr><th>Team</th><th class="n">FUEL</th><th class="n">AUTO</th><th>Role</th><th class="n">Top m/s</th><th class="n">Tracked</th></tr></thead><tbody>
-    ${side(a).map(r => `<tr><td><a href="#team-${r.team}">${r.team}</a></td><td class="n">${f1(r.fuel)}</td><td class="n">${f1(r.auto_fuel)}</td>
-    <td>${esc(roleTxt(r))}</td><td class="n">${f1(r.top_speed)}</td><td class="n">${f0(r.coverage)} %${(r.named_pct ?? 0) < 50 ? ` <span class="pill warn" title="Bumper number read in under half the frames: named by elimination">by elimination</span>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  const fd = a => m.field && m.field[a];
+  const table = a => `<div class="scroll"><table><thead><tr><th>Team</th>${PER.map(p => `<th class="n" title="${p}">${p.replace("Shift ", "S").replace("Transition", "TR").replace("End game", "END")}</th>`).join("")}<th class="n">FUEL</th><th>Role</th><th class="n">Range</th><th class="n">Top</th><th>Climb</th><th class="n">Tracked</th></tr></thead><tbody>
+    ${side(a).map(r => { const ds = r.shots.map(x => x[2]); return `<tr><td><a href="#team-${r.team}"><b>${r.team}</b></a> <span class="dim">${esc(info(r.team).name || "")}</span></td>${r.periods.map(x => `<td class="n">${f1(x)}</td>`).join("")}<td class="n"><b>${f1(r.fuel)}</b></td>
+    <td>${esc(roleTxt(r))}</td><td class="n">${ds.length ? f1(median(ds)) : "–"}</td><td class="n">${f1(r.top_speed)}</td><td>${towerLv(r.tower_auto) !== "–" ? "AUTO " + towerLv(r.tower_auto) + " · " : ""}${towerLv(r.tower_end)}</td>
+    <td class="n">${pc(r.coverage)}${(r.named_pct ?? 0) < 50 ? ` <span class="pill warn" title="Bumper number read in under half the frames: named by elimination">elim.</span>` : ""}</td></tr>`; }).join("")}
+    ${fd(a) ? `<tr><td class="muted">Field's count</td>${fd(a).periods.map(x => `<td class="n muted">${f0(x)}</td>`).join("")}<td class="n muted">${f0(fd(a).fuel)}</td><td colspan="5" class="muted">tower ${fd(a).tower} pts · fouls in their favour ${fd(a).fouls}</td></tr>` : ""}</tbody></table></div>`;
   const sus = m.robots.filter(r => r.auto.suspect);
-  app.innerHTML = `${nav("")}
-  <h1>${esc(mname(m.key))}</h1><p class="sub">${esc(m.key)}</p>
-  <div class="score">${["blue", "red"].map(a => { const fd = m.field && m.field[a];
-    return `<div class="side ${a}"><div class="lbl">${a === "blue" ? "Blue" : "Red"} FUEL</div><div class="big">${f0(fd ? fd.fuel : m.result[a + "_fuel"])}</div>
-    <div class="det">${fd ? `score ${fd.score} · field's count; the video read ${f0(m.result[a + "_fuel"])}` : `score ${f0(m.result[a])} · read from video`}</div></div>`; }).join("")}</div>
+  app.innerHTML = `${topbar("matches")}
+  <h1>${esc(mname(m.key))}</h1><p class="muted" style="margin:6px 0 0">${m.tba ? `${esc(tbaName(m.tba))} · ` : ""}${esc(m.key)}</p>
+  <div class="score">${["blue", "red"].map(a => `<div class="side ${a}"><div class="key" style="background:none;border:0;padding:0"><div class="lbl">${a === "blue" ? "Blue" : "Red"} · score</div></div><div class="big">${fd(a) ? fd(a).score : f0(m.result[a])}</div>
+    <div class="det muted">${fd(a) ? `FUEL ${fd(a).fuel} (field's count; the video read ${f0(m.result[a + "_fuel"])})` : "read from video"}</div></div>`).join("")}</div>
   <div class="grid g2">
-    <section class="panel"><h3>AUTO paths</h3>${field(autos, {label: "AUTO paths of all six robots"})}<div class="legend"><span>○ start · ● where it was when AUTO ended · dashed: hidden under the trench, start inferred · dotted: not seen</span></div>
+    <section class="panel"><h2>AUTO paths</h2>${field(autos, {label: "AUTO paths of all six robots"})}<div class="legend"><span>○ start · ● where it was when AUTO ended · dashed: hidden under the trench · dotted: not seen</span></div>
     ${sus.length ? `<p class="flag">Not drawn: ${sus.map(r => r.team).join(", ")} (its track starts on the other half: another robot's).</p>` : ""}</section>
-    <section class="panel"><h3>FUEL over the match</h3>${chart}<p class="note">The score board's FUEL counters, once a second.</p></section>
-  </div>
-  <div class="grid g2" style="margin-top:14px"><section class="panel"><h2 style="color:var(--blue)">Blue</h2>${table("blue")}</section>
-  <section class="panel"><h2 style="color:var(--red)">Red</h2>${table("red")}</section></div>`;
+    <section class="panel"><h2>FUEL over the match</h2>${chart}<p class="note">The video's score board counters, once a second.</p></section></div>
+  <section class="panel" style="margin-top:14px"><h2 style="color:var(--blue)">Blue</h2>${table("blue")}</section>
+  <section class="panel" style="margin-top:14px"><h2 style="color:var(--red)">Red</h2>${table("red")}
+  <p class="note">FUEL per period: the field's count for the alliance, split between its robots from the video. Range: median distance of its shots to the hub (m).</p></section>`;
+  bindSearch();
+}
+function viewMatches() {
+  app.innerHTML = `${topbar("matches")}<h1>Matches read from video</h1><p class="muted" style="margin:6px 0 14px">${D.matches.length} matches. Each robot's FUEL per period, roles, shots and AUTO.</p>
+  <section class="panel"><div class="scroll"><table><thead><tr><th>Match</th><th>Blue</th><th class="n">Score</th><th>Red</th><th class="n">Score</th></tr></thead><tbody>
+  ${D.matches.map(m => { const fd = a => m.field ? m.field[a].score : f0(m.result[a]); const tl = a => m.robots.filter(r => r.alliance === a).map(r => `<a href="#team-${r.team}">${r.team}</a>`).join(", ");
+    return `<tr><td><a href="#match-${esc(m.key)}"><b>${esc(mname(m.key))}</b></a></td><td>${tl("blue")}</td><td class="n" style="color:var(--blue)">${fd("blue")}</td><td>${tl("red")}</td><td class="n" style="color:var(--red)">${fd("red")}</td></tr>`; }).join("")}
+  </tbody></table></div></section>`;
+  bindSearch();
 }
 
-function accuracy() {
-  return `<section class="panel acc" style="margin-top:14px"><h2>How far to trust it</h2><div class="scroll"><table><thead><tr><th>What</th><th>Quality</th><th>Why</th></tr></thead><tbody>
-  ${D.accuracy.map(([w, q, why]) => `<tr><td>${esc(w)}</td><td><span class="pill ${q === "Good" ? "role" : "warn"}">${esc(q)}</span></td><td>${esc(why)}</td></tr>`).join("")}
-  </tbody></table></div></section>`;
+/* ---------- predict ---------- */
+function erf(x) { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; }
+const phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
+function predictAlliance(teams) {
+  const M = SE.model; let opr = 0, parts = M.foul_mean, unknown = [];
+  for (const t of teams) { const s = SE.teams[t]; if (!s) unknown.push(t); opr += s ? s.opr : M.opr_mean; parts += (s ? s.fuel_rating : M.fuel_mean) + (s ? s.tower_rating : M.tower_mean); }
+  return {score: (opr + parts) / 2, unknown};
 }
-function notFound() { app.innerHTML = `${nav("")}<h1>Not found</h1>`; }
+let picked = {blue: ["", "", ""], red: ["", "", ""]};
+function viewPredict() {
+  const bt = SE.backtest, M = bt.models;
+  const row = (n, k) => M[k] ? `<tr><td>${n}</td><td class="n">${f0(M[k].winner_right * 100)} %</td><td class="n">${M[k].brier.toFixed(3)}</td><td class="n">${f0(M[k].score_mae)}</td></tr>` : "";
+  app.innerHTML = `${topbar("predict")}<h1>Predict a match</h1><p class="muted" style="margin:6px 0 0">Type three team numbers per alliance. The prediction uses each team's whole season.</p>
+  <div class="score">${["blue", "red"].map(a => `<div class="side ${a}"><div class="muted">${a === "blue" ? "Blue" : "Red"}</div><div class="pick">${[0, 1, 2].map(i => `<input inputmode="numeric" list="allteams" aria-label="${a} team ${i + 1}" data-a="${a}" data-i="${i}" value="${esc(picked[a][i])}">`).join("")}</div>
+    <div class="big" id="p${a[0]}" style="margin-top:10px">–</div><div class="muted">predicted score</div></div>`).join("")}</div>
+  <section class="panel"><div class="muted">Win chance</div><div class="wbar"><div class="b" id="bb" style="width:50%"></div><div class="r" id="rb" style="width:50%"></div></div>
+    <div style="display:flex;justify-content:space-between"><b id="wb" style="color:var(--blue)">–</b><b id="wr" style="color:var(--red)">–</b></div><p class="unk" id="unk"></p></section>
+  <section class="panel" style="margin-top:14px"><h2>How good is it?</h2>
+    <p class="note" style="margin-top:0">Backtested the honest way: each match predicted only from matches played before it. Tuned on ${bt.tuned_on.map(n => esc(n.replace(/ Regional$/, ""))).join(", ")}; scored on ${bt.tested_on.map(n => esc(n.replace(/ Regional$/, ""))).join(", ")} (${M.blend.matches} matches).</p>
+    <div class="scroll"><table><thead><tr><th>Model</th><th class="n">Winner right</th><th class="n">Brier (lower is better)</th><th class="n">Score off by</th></tr></thead><tbody>
+    ${row("This page (OPR and FUEL rating, averaged)", "blend")}${row("OPR alone", "opr")}${row("FUEL rating and climbs alone", "parts")}</tbody></table></div>
+    <p class="note">The three are within each other's noise. A season average cannot know a breakdown or a bad match.</p></section>`;
+  bindSearch();
+  const upd = () => {
+    const b = predictAlliance(picked.blue.filter(Boolean)), r = predictAlliance(picked.red.filter(Boolean));
+    const full = picked.blue.every(Boolean) && picked.red.every(Boolean);
+    document.getElementById("pb").textContent = full ? f0(b.score) : "–";
+    document.getElementById("pr").textContent = full ? f0(r.score) : "–";
+    const p = full ? phi((b.score - r.score) / SE.model.sigma) : 0.5;
+    document.getElementById("bb").style.width = (p * 100).toFixed(1) + "%";
+    document.getElementById("rb").style.width = ((1 - p) * 100).toFixed(1) + "%";
+    const pcx = q => q < 0.01 ? "under 1 %" : q > 0.99 ? "over 99 %" : `${f0(q * 100)} %`;
+    document.getElementById("wb").textContent = full ? `Blue ${pcx(p)}` : "–";
+    document.getElementById("wr").textContent = full ? `Red ${pcx(1 - p)}` : "–";
+    const unk = [...b.unknown, ...r.unknown];
+    document.getElementById("unk").textContent = unk.length ? `No results for ${unk.join(", ")}: counted as an average team.` : "";
+  };
+  document.querySelectorAll(".pick input").forEach(inp => inp.oninput = () => { picked[inp.dataset.a][+inp.dataset.i] = inp.value.trim(); upd(); });
+  upd();
+}
+
+/* ---------- accuracy ---------- */
+function viewTrust() {
+  app.innerHTML = `${topbar("trust")}<h1>How far to trust it</h1><p class="muted" style="margin:6px 0 14px">What each number is made from, and how it was checked.</p>
+  <section class="panel acc"><div class="scroll"><table><thead><tr><th>What</th><th>Quality</th><th>Why</th></tr></thead><tbody>
+  ${D.accuracy.map(([w, q, why]) => `<tr><td>${esc(w)}</td><td><span class="pill ${q === "Good" || q.startsWith("Exact") ? "eye" : "warn"}">${esc(q)}</span></td><td>${esc(why)}</td></tr>`).join("")}
+  </tbody></table></div></section>`;
+  bindSearch();
+}
+function notFound() { app.innerHTML = `${topbar("")}<h1>Not found</h1>`; bindSearch(); }
 function route() {
-  const h = location.hash.slice(1);
+  const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith("team-")) viewTeam(h.slice(5));
   else if (h.startsWith("match-")) viewMatch(h.slice(6));
-  else if (h === "season" && SE) viewSeason();
+  else if (h === "matches") viewMatches();
   else if (h === "predict" && SE) viewPredict();
-  else viewIndex();
+  else if (h === "trust") viewTrust();
+  else if (h === "season") { LF.video = false; viewTeams(); }
+  else viewTeams();
   window.scrollTo(0, 0);
 }
 const app = document.getElementById("app");
-addEventListener("hashchange", route); route();
+addEventListener("hashchange", () => { TAB = "overview"; route(); }); route();
 </script>
