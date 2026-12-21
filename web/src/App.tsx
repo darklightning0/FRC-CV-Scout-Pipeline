@@ -13,7 +13,6 @@ import { primeDerivedTbaCacheForEvent } from '@/core/lib/tbaDerivedCache';
 import MainLayout from "@/core/layouts/MainLayout";
 import NotFoundPage from "@/core/pages/NotFoundPage";
 
-import HomePage from "@/core/pages/HomePage";
 import GameStartPage from "@/core/pages/GameStartPage";
 import ClearDataPage from "@/core/pages/ClearDataPage";
 import AutoStartPage from "@/core/pages/AutoStartPage";
@@ -75,7 +74,6 @@ import {
   GameSpecificQuestions,
   GameSpecificScoutOptions,
 } from "@/game-template/components";
-import logo from "../src/assets/huntereyes-logo.jpeg";
 import { getCachedTBAEventKeys, getCachedTBAEventMatches } from "@/core/lib/tbaCache";
 
 // Mock implementations for missing template parts
@@ -107,17 +105,7 @@ function App() {
           </GameProvider>
         }
       >
-        <Route 
-          index 
-          element={
-            <HomePage 
-              logo={logo} 
-              appName="Hunter Eyes"
-              version="2026.8.0"
-              tagline="FRC CV Scouting App"
-            />
-          } 
-        />
+        <Route index element={<VideoScoutPage />} />
         <Route path="/game-start" element={<GameStartPage />} />
         <Route path="/auto-start" element={<AutoStartPage />} />
         <Route path="/auto-scoring" element={<AutoScoringPage />} />
@@ -260,7 +248,7 @@ function App() {
   }
 
   return (
-    <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
+    <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
       <ScoutProvider>
         <FullscreenProvider>
           <WebRTCProvider>

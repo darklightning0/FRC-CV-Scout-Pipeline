@@ -111,6 +111,13 @@ export function SiteHeader() {
           orientation="vertical"
           className="mx-2 data-[orientation=vertical]:h-12"
         />
+        <a
+          href="/"
+          className="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold tracking-wide text-foreground hover:bg-accent"
+          title="Back to the dashboard"
+        >
+          <span aria-hidden="true">←</span> HUNTER <span style={{ color: "#56d6a2" }}>EYES</span> · Dashboard
+        </a>
         <div className="ml-auto flex items-center gap-2">
           <div className="flex items-center justify-center">
             <PageHelpTooltip />

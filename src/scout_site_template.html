@@ -145,6 +145,79 @@ select.inp,input.inp{background:var(--panel2);border:1px solid var(--line2);colo
 .six input.b{border-color:var(--blue)}.six input.r{border-color:var(--red)}
 .photo{max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--line);display:block}
 .kvt td:first-child{color:var(--muted);width:40%}
+
+/* lively dashboard */
+.dash{grid-template-columns:repeat(12,minmax(0,1fr))}
+.kpi{grid-column:span 12;position:relative;border-radius:14px;padding:16px 18px;background:var(--panel);border:1px solid var(--line);overflow:hidden;min-width:0;animation:rise .5s ease both}
+@media (min-width:640px){.kpi{grid-column:span 6}}
+@media (min-width:1000px){.kpi{grid-column:span 2}.kpi.grad1,.kpi.grad2{grid-column:span 2}.dash .kpi:nth-child(5){grid-column:span 4}}
+.kpi .kl{font-size:.78rem;color:var(--muted);display:flex;gap:8px;align-items:center}
+.kpi .kn{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:3rem;line-height:1.05;margin-top:6px}
+.kpi .kn small{font-size:1.1rem;color:inherit;opacity:.7;margin:0 4px 0 2px;font-weight:600}
+.kpi .kd{font-size:.78rem;color:var(--muted);margin-top:2px}
+.kpi.grad1{background:linear-gradient(135deg,#d06bf0,#8a5cf6 70%,#6d6af5);border:0;box-shadow:0 10px 30px -12px #a35cf0}
+.kpi.grad2{background:linear-gradient(135deg,#20d8d0,#2aa7e8 60%,#5b6cf0);border:0;box-shadow:0 10px 30px -12px #2bb8e0}
+.kpi.grad1 .kl,.kpi.grad1 .kd,.kpi.grad2 .kl,.kpi.grad2 .kd{color:rgba(255,255,255,.85)}
+.kpi.grad1::after,.kpi.grad2::after{content:"";position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.12)}
+.kpi.alert{border-color:#e0605a;background:linear-gradient(160deg,#3a1f33,var(--panel))}
+.bang{position:absolute;right:12px;bottom:12px;width:34px;height:34px;border-radius:50%;background:#e8565a;color:#fff;font-weight:800;display:grid;place-items:center;font-size:1.2rem;box-shadow:0 0 0 4px rgba(232,86,90,.25);animation:beat 1.6s infinite}
+.spark{position:absolute;right:12px;bottom:12px;width:44%;height:34px;opacity:.9}
+.gauge{position:absolute;right:10px;bottom:8px;width:42%}
+.chart{width:100%;height:auto;display:block}
+.chart .gl{stroke:var(--line);stroke-width:1}.chart .ax{fill:var(--dim);font-size:11px}
+.chart .draw{stroke-dasharray:2400;stroke-dashoffset:2400;animation:drawl 1.4s ease forwards}
+.chart path[stroke-dasharray="5 5"].draw{stroke-dasharray:5 5;stroke-dashoffset:0;animation:fade 1.2s ease both}
+.pulse{animation:ping 1.8s infinite;transform-box:fill-box;transform-origin:center}
+.lg{display:flex;gap:14px;font-size:.78rem;color:var(--muted)}.lg i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}.lg i.dash{background:none;border-top:3px dotted}
+.donut{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.donut svg{width:170px;flex:none}
+.donut .seg{animation:fade .9s ease both}.donut .dc{fill:var(--ink);font:700 26px "Barlow Condensed",sans-serif}.donut .ax{fill:var(--dim);font-size:10px}
+.dleg{display:grid;gap:4px;font-size:.8rem;flex:1;min-width:120px}.dleg div{display:flex;gap:8px;align-items:center}.dleg i{width:12px;height:12px;border-radius:50%;border:3px solid;flex:none}.dleg span{flex:1;color:var(--muted)}
+.bars{display:flex;gap:6px;align-items:flex-end;height:210px;padding-top:6px}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;text-decoration:none!important;min-width:0}
+.bar .bf{width:70%;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#22e4d4,#5b6cf0);animation:grow .9s cubic-bezier(.2,.8,.2,1) both;transform-origin:bottom}
+.bar.me .bf{background:linear-gradient(180deg,#e07af5,#8a5cf6);box-shadow:0 0 14px #a35cf0}
+.bar .bv{font-size:.7rem;color:var(--muted);margin-bottom:3px}.bar .bl{font-size:.68rem;color:var(--muted);margin-top:5px;writing-mode:vertical-rl;transform:rotate(180deg);height:34px}
+.bar.me .bl{color:#e07af5;font-weight:700}
+.podium{display:flex;justify-content:center;align-items:flex-end;gap:12px;margin:6px 0 10px}
+.pod{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none!important;color:var(--ink);min-width:0;flex:1;max-width:110px}
+.pod .av{position:relative;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font:700 1.05rem "Barlow Condensed",sans-serif;background:var(--panel2);border:3px solid #6f7fa8}
+.pod.p1 .av{width:76px;height:76px;border-color:#f2c14e;box-shadow:0 0 18px rgba(242,193,78,.45);font-size:1.25rem}
+.pod.p2 .av{border-color:#c7d0e0}.pod.p3 .av{border-color:#d08a52}
+.pod .av em{position:absolute;bottom:-8px;font-style:normal;font-size:.7rem;background:var(--panel);border:1px solid var(--line2);border-radius:999px;padding:0 6px}
+.pod .pn{font-size:.7rem;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:6px}.pod b{font:700 1.4rem "Barlow Condensed",sans-serif}
+.st{display:inline-block;font-size:.68rem;font-weight:600;padding:2px 7px;border-radius:4px;margin:1px 3px 1px 0}
+.st.green{background:#1f6b48;color:#bff5da}.st.blue{background:#22407c;color:#cfe0ff}.st.orange{background:#8a5a17;color:#ffe2b0}.st.red{background:#7c2b2b;color:#ffd0cb}.st.grey{background:var(--panel2);color:var(--dim)}
+.feed{display:grid}.fi{display:flex;gap:12px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none!important}
+.fi:hover{background:var(--panel2)}.fi small{display:block;color:var(--dim);font-size:.74rem;margin-top:2px}.fi>span:nth-child(2){flex:1;min-width:0}
+.fi .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#3d4f9c;color:#fff;flex:none}.fi .ic.b{background:#2c55b8}.fi .ic.r{background:#a23e3e}
+.fi .sc{font-family:"Barlow Condensed",sans-serif;font-size:1.2rem;white-space:nowrap}
+.tools{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:6px}
+.tool{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);color:var(--ink);font-size:.82rem;font-weight:600;text-decoration:none!important;transition:transform .15s,border-color .15s}
+.tool span{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,#8a5cf6,#22b5e0);color:#fff;font-size:.95rem}
+.tool:hover{transform:translateY(-2px);border-color:var(--accent)}
+.clockbar{position:sticky;bottom:0;z-index:4;margin:16px calc(-1*max(16px,env(safe-area-inset-left,0px))) 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap;
+  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:linear-gradient(90deg,#121a30,#1d1838);border-top:1px solid var(--line2)}
+.clockbar .logo{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#4fe0a5,#22b5e0);color:#0d1220;font:800 .85rem Inter,sans-serif}
+.clockbar>div{white-space:nowrap;display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:8px}.clockbar>div>.dim{grid-column:1/3}.clockbar .ph{font-weight:600}.clockbar .tl{font:700 1.6rem "Barlow Condensed",sans-serif;margin-left:6px}
+.clockbar .hub{padding:5px 12px;border-radius:6px;background:var(--panel2);font-weight:700;font-size:.85rem}
+.clockbar .hub.on{background:#1f6b48;color:#bff5da;box-shadow:0 0 14px rgba(79,224,165,.4)}.clockbar .hub.off{background:#7c2b2b;color:#ffd0cb}
+.clockbar .aw{display:flex;gap:6px;align-items:center;font-size:.8rem;color:var(--muted);margin-left:auto}
+.clockbar .wall{font:700 1.6rem "Barlow Condensed",sans-serif;color:var(--muted)}
+@media (max-width:640px){.clockbar{gap:6px 10px;padding-top:6px}.clockbar .logo,.clockbar>div>.dim,.clockbar .nx,.clockbar .wall{display:none}.clockbar .aw{margin-left:0}.clockbar .aw{font-size:.72rem}.clockbar .hub{font-size:.75rem;padding:4px 8px}}
+.btn.sm{padding:3px 9px}.btn.selb{background:#22407c;border-color:var(--blue)}.btn.selr{background:#5a2328;border-color:var(--red)}
+.topmenu{position:relative}.topmenu summary{list-style:none;cursor:pointer;color:var(--muted);font:600 .82rem Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px;border-radius:6px}
+.topmenu summary::-webkit-details-marker{display:none}.topmenu[open] summary,.topmenu summary:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+.topmenu .mm{position:absolute;top:calc(100% + 6px);left:0;z-index:20;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:10px;display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:4px 14px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+@media (max-width:700px){.topmenu .mm{position:fixed;left:12px;right:12px;grid-template-columns:1fr 1fr}}
+.topmenu .mm a{display:block;padding:5px 6px;border-radius:5px;color:var(--ink);font-size:.82rem;text-transform:none;letter-spacing:0}.topmenu .mm a:hover{background:var(--panel2);text-decoration:none}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes drawl{to{stroke-dashoffset:0}}@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes ping{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
+@keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+.dash>.panel{animation:rise .5s ease both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.chart .draw{stroke-dashoffset:0}}
 footer.foot{margin-top:26px;color:var(--dim);font-size:.75rem;text-align:center}
 </style>
 
@@ -329,7 +402,7 @@ const strip = tl => `<div class="strip">${tl.map(([a, b, r]) => `<i title="${esc
 
 /* ---------- top bar ---------- */
 const topbar = on => `<header class="top"><a class="brand" href="#" title="Dashboard">HUNTER <i>EYES</i> · SCOUT</a><nav>
-  <a href="#" class="${on === "home" ? "on" : ""}">Dashboard</a><a href="#teams" class="${on === "teams" ? "on" : ""}">Teams</a><a href="#matches" class="${on === "matches" ? "on" : ""}">Matches</a>${SE ? `<a href="#predict" class="${on === "predict" ? "on" : ""}">Predict</a>` : ""}<a href="#trust" class="${on === "trust" ? "on" : ""}">Accuracy</a></nav>
+  <a href="#" class="${on === "home" ? "on" : ""}">Dashboard</a><a href="#teams" class="${on === "teams" ? "on" : ""}">Teams</a><a href="#matches" class="${on === "matches" ? "on" : ""}">Matches</a>${SE ? `<a href="#predict" class="${on === "predict" ? "on" : ""}">Predict</a>` : ""}<a href="#trust" class="${on === "trust" ? "on" : ""}">Accuracy</a>${IN_APP ? `<details class="topmenu"><summary>Tools ▾</summary><div class="mm">${TOOLS.map(([g, l]) => `<div><div class="ghead">${g}</div>${l.map(([p, n]) => `<a href="${p}" target="_top">${esc(n)}</a>`).join("")}</div>`).join("")}</div></details>` : ""}</nav>
   <input id="q" type="search" placeholder="Team number or name" aria-label="Find a team" list="allteams"><datalist id="allteams">${ALLT.map(t => `<option value="${t}">${esc(info(t).name || "")}</option>`).join("")}</datalist></header>`;
 function bindSearch() {
   const q = document.getElementById("q");
@@ -664,54 +737,150 @@ function gamePlan(blue, red) {
   if (nod.length) L.push(`<b>No data</b> on ${nod.map(esc).join(", ")}: give them a scout.`);
   return L.length ? `<ul class="plan">${L.map(l => `<li>${l}</li>`).join("")}</ul>` : `<p class="muted">Fill in both alliances.</p>`;
 }
+/* ---------- charts (inline SVG) ---------- */
+const TOOLS = [
+  ["Scouting", [["/game-start", "Scout a match", "✎"], ["/pit-scouting", "Pit scouting", "⚙"], ["/pit-assignments", "Pit assignments", "☰"], ["/match-schedule", "Match schedule", "◷"], ["/scout-management", "Scout management", "☺"], ["/achievements", "Achievements", "★"]]],
+  ["Strategy", [["/match-strategy", "Strategy board (draw)", "✐"], ["/pick-list", "Pick list", "≡"], ["/team-stats", "Team stats (hand)", "▤"], ["/strategy-overview", "Strategy overview", "▦"], ["/statistics", "Statistics", "▥"], ["/match-validation", "Match validation", "✓"]]],
+  ["Data", [["/api-data", "Load event (TBA)", "⇣"], ["/qr-transfer", "QR transfer", "▣"], ["/json-transfer", "JSON transfer", "{}"], ["/peer-transfer", "Peer transfer", "⇄"], ["/clear-data", "Clear data", "✕"]]],
+];
+const IN_APP = location.pathname.startsWith("/scout");
+function lineChart(series, labels, opt = {}) {
+  const w = 760, h = opt.h || 230, pl = 34, pr = 10, pt = 14, pb = 24;
+  const all = series.flatMap(s => s.v).filter(v => v != null);
+  if (!all.length) return `<div class="empty">No matches yet.</div>`;
+  const mx = Math.ceil(Math.max(...all) / 80) * 80 || 80, n = labels.length;
+  const x = i => pl + (n < 2 ? 0 : i * (w - pl - pr) / (n - 1)), y = v => pt + (1 - v / mx) * (h - pt - pb);
+  let g = "";
+  for (let k = 0; k <= 4; k++) { const v = mx * k / 4; g += `<line x1="${pl}" x2="${w - pr}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${pl - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${f0(v)}</text>`; }
+  const step = Math.max(1, Math.ceil(n / 8));
+  labels.forEach((l, i) => { if (i % step === 0 || i === n - 1) g += `<text x="${x(i)}" y="${h - 6}" class="ax" text-anchor="middle">${esc(l)}</text>`; });
+  const path = v => { let d = "", on = false; v.forEach((q, i) => { if (q == null) { on = false; return; } d += `${on ? "L" : "M"}${x(i).toFixed(1)},${y(q).toFixed(1)}`; on = true; }); return d; };
+  series.forEach((s, si) => {
+    const d = path(s.v);
+    if (si === 0) g += `<path d="${d}L${x(n - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="url(#lgfill)" opacity=".55"/>`;
+    g += `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="${si ? 2 : 3}" ${s.dash ? 'stroke-dasharray="5 5"' : ""} stroke-linejoin="round" stroke-linecap="round" class="draw"/>`;
+    s.v.forEach((q, i) => { if (q != null) g += `<circle cx="${x(i)}" cy="${y(q)}" r="${si ? 2.5 : 3.5}" fill="${s.c}"><title>${esc(labels[i])} · ${esc(s.n)}: ${f0(q)}</title></circle>`; });
+  });
+  const s0 = series[0].v, mi = s0.indexOf(Math.max(...s0.filter(v => v != null)));
+  if (mi >= 0) g += `<circle cx="${x(mi)}" cy="${y(s0[mi])}" r="7" fill="none" stroke="${series[0].c}" stroke-width="2" class="pulse"/><g transform="translate(${Math.min(Math.max(x(mi) - 46, pl), w - pr - 92)},${Math.max(y(s0[mi]) - 34, 0)})"><rect width="92" height="22" rx="5" fill="#b65cff"/><text x="46" y="15" text-anchor="middle" fill="#fff" font-size="12" font-weight="600">Max = ${f0(s0[mi])}</text></g>`;
+  return `<svg viewBox="0 0 ${w} ${h}" class="chart" role="img" aria-label="${esc(opt.label || "chart")}"><defs><linearGradient id="lgfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${series[0].c}" stop-opacity=".5"/><stop offset="1" stop-color="${series[0].c}" stop-opacity="0"/></linearGradient></defs>${g}</svg>`;
+}
+function donut(parts, center, sub) {
+  const tot = sum(parts.map(p => p.v)) || 1, r = 70, c = 2 * Math.PI * r; let off = 0, g = "";
+  parts.forEach(p => { const L = c * p.v / tot; g += `<circle r="${r}" cx="90" cy="90" fill="none" stroke="${p.c}" stroke-width="22" stroke-dasharray="${L - 2} ${c - L + 2}" stroke-dashoffset="${-off}" transform="rotate(-90 90 90)" class="seg"><title>${esc(p.n)}: ${f0(100 * p.v / tot)} %</title></circle>`; off += L; });
+  return `<div class="donut"><svg viewBox="0 0 180 180" role="img" aria-label="${esc(sub)}">${g}<text x="90" y="86" text-anchor="middle" class="dc">${esc(center)}</text><text x="90" y="106" text-anchor="middle" class="ax">${esc(sub)}</text></svg>
+    <div class="dleg">${parts.map(p => `<div><i style="border-color:${p.c}"></i><span>${esc(p.n)}</span><b>${f0(100 * p.v / tot)} %</b></div>`).join("")}</div></div>`;
+}
+function bars(items) {
+  const mx = Math.max(...items.map(i => i.v), 1);
+  return `<div class="bars">${items.map((it, k) => `<a class="bar${it.me ? " me" : ""}" href="#team-${it.t}" title="${esc(it.t)} ${esc(info(it.t).name || "")}: ${f0(it.v)}"><span class="bv">${f0(it.v)}</span><span class="bf" style="height:${(100 * it.v / mx).toFixed(1)}%;animation-delay:${k * 60}ms"></span><span class="bl">${esc(it.t)}</span></a>`).join("")}</div>`;
+}
+function gauge(p, label) {
+  const a = Math.PI * (1 - Math.max(0, Math.min(1, p))), x = 60 + 46 * Math.cos(a), y = 60 - 46 * Math.sin(a);
+  return `<svg viewBox="0 0 120 70" class="gauge" role="img" aria-label="${esc(label)}"><path d="M14 60A46 46 0 0 1 106 60" fill="none" stroke="var(--line2)" stroke-width="10" stroke-linecap="round"/>
+    <path d="M14 60A46 46 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="url(#gg)" stroke-width="10" stroke-linecap="round"/><defs><linearGradient id="gg"><stop offset="0" stop-color="#d0645a"/><stop offset=".6" stop-color="#d8a84e"/><stop offset="1" stop-color="#4fe0a5"/></linearGradient></defs>
+    <line x1="60" y1="60" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="60" r="5" fill="var(--ink)"/></svg>`;
+}
+const spark = (v, c) => { const q = v.filter(x => x != null); if (q.length < 2) return ""; const mx = Math.max(...q), mn = Math.min(...q), w = 120, h = 34;
+  return `<svg viewBox="0 0 ${w} ${h}" class="spark" aria-hidden="true"><polyline points="${q.map((x, i) => `${(i * w / (q.length - 1)).toFixed(1)},${(h - 3 - (x - mn) / ((mx - mn) || 1) * (h - 6)).toFixed(1)}`).join(" ")}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/></svg>`; };
+
+/* ---------- match clock: the field's periods and which hub is on ---------- */
+const CLK = {t0: null, first: ls("he_first") || "", raf: 0};
+const PHASES = [[0, 20, "AUTO"], [20, 23, "AUTO"], [23, 33, "Transition"], [33, 58, "Shift 1"], [58, 83, "Shift 2"], [83, 108, "Shift 3"], [108, 133, "Shift 4"], [133, 163, "End game"]];
+function clockState(t, us) {
+  const ph = PHASES.find(p => t >= p[0] && t < p[1]) || [163, 163, "Over"];
+  const left = t < 20 ? 20 - t : t < 23 ? 140 : Math.max(0, 163 - t);
+  let hub = "both hubs on";
+  if (/^Shift/.test(ph[2])) {
+    if (!CLK.first || !us) hub = "pick the AUTO winner";
+    else { const n = +ph[2].slice(-1), off = (us === CLK.first) === (n % 2 === 1); hub = off ? "OUR HUB OFF" : "OUR HUB ON"; }
+  } else if (ph[2] === "Over") hub = "match over";
+  return {ph: ph[2], left, hub, toNext: ph[1] - t};
+}
+function tickClock() {
+  const el = document.getElementById("mclock"); if (!el) { cancelAnimationFrame(CLK.raf); return; }
+  const now = new Date(); document.getElementById("wall").textContent = now.toTimeString().slice(0, 5);
+  const us = BRIEF && BRIEF.blue.includes(MY) ? "B" : BRIEF && BRIEF.red.includes(MY) ? "R" : "";
+  if (CLK.t0 != null) {
+    const t = (performance.now() - CLK.t0) / 1000, s = clockState(t, us);
+    el.querySelector(".ph").textContent = s.ph;
+    el.querySelector(".tl").textContent = `${Math.floor(s.left / 60)}:${String(Math.floor(s.left % 60)).padStart(2, "0")}`;
+    const hb = el.querySelector(".hub"); hb.textContent = s.hub; hb.className = "hub " + (/ON$/.test(s.hub) ? "on" : /OFF$/.test(s.hub) ? "off" : "");
+    el.querySelector(".nx").textContent = s.ph === "Over" ? "" : `next change in ${Math.ceil(s.toNext)} s`;
+    if (t > 170) CLK.t0 = null;
+  }
+  CLK.raf = requestAnimationFrame(tickClock);
+}
+
 function viewHome() {
   document.title = "Dashboard · Hunter Eyes Scout";
   const h = new Date().getHours(), hello = h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const name = LOCAL.scout ? LOCAL.scout.split(" ")[0] : "";
   const v = VID[MY], s = SEA[MY], inf = info(MY), nm = nextMatch();
   if (!BRIEF) BRIEF = nm ? {blue: nm.blue.slice(0, 3), red: nm.red.slice(0, 3)} : {blue: [MY, "", ""], red: ["", "", ""]};
-  const frank = rank(MY, t => SEA[t] && SEA[t].fuel_rating), orank = rank(MY, t => SEA[t] && SEA[t].opr);
-  const strengths = ATTR.map(a => [a, rating(a, MY)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
-  const top = ALLT.filter(t => SEA[t]).sort((a, b) => SEA[b].fuel_rating - SEA[a].fuel_rating).slice(0, 10);
-  const partners = ALLT.filter(t => SEA[t] && t !== MY).map(t => ({t, score: (SEA[t].fuel_rating || 0) + 1.5 * (SEA[t].climbPts || 0)})).sort((a, b) => b.score - a.score).slice(0, 8);
-  const recent = D.matches.slice(-5).reverse();
-  const nHand = MAN.matches.length, nPit = MAN.pits.length;
+  const frank = rank(MY, t => SEA[t] && SEA[t].fuel_rating), orank = rank(MY, t => SEA[t] && SEA[t].opr), ov = overall(MY);
+  const ms = s ? s.ms : [];
+  const wins = ms.filter(m => m.won).length, ties = ms.filter(m => m.tie).length, losses = ms.length - wins - ties;
+  // next-match tile
+  let nextTile = `<div class="kpi"><div class="kl">Next match</div><div class="kn">–</div><div class="kd">load the event schedule in the app</div></div>`, alert = false;
+  if (SE && BRIEF.blue.every(Boolean) && BRIEF.red.every(Boolean)) {
+    const {b, r, p} = predictMatch(BRIEF.blue, BRIEF.red), us = BRIEF.red.includes(MY) ? "red" : "blue", ws = us === "red" ? 1 - p : p;
+    alert = ws < 0.35;
+    nextTile = `<div class="kpi ${alert ? "alert" : ""}"><div class="kl">${nm ? `Next · Q${nm.n}` : "Briefing match"} <span class="pill ${us}">${us}</span></div><div class="kn">${ws < 0.01 ? "<1" : ws > 0.99 ? ">99" : f0(100 * ws)}<small>%</small></div><div class="kd">win chance · ${f0(us === "red" ? r.score : b.score)} v ${f0(us === "red" ? b.score : r.score)}</div>${alert ? `<span class="bang" title="Underdogs">!</span>` : ""}</div>`;
+  }
+  // donut: where alliance FUEL is scored (field count, video matches)
+  const per = PER.map((_, i) => sum(D.matches.flatMap(m => m.field ? ["blue", "red"].map(a => (m.field[a].periods || [])[i] || 0) : [])));
+  const PCOL = ["#b65cff", "#7aa7ff", "#2fe0d0", "#24b5e8", "#4f7dff", "#3a56d8", "#ff6fae"];
+  // bars: top FUEL ratings (+ ours)
+  const topF = ALLT.filter(t => SEA[t]).sort((a, b2) => SEA[b2].fuel_rating - SEA[a].fuel_rating).slice(0, 9);
+  if (SEA[MY] && !topF.includes(MY)) topF.push(MY);
+  const podium = ALLT.filter(t => SEA[t]).sort((a, b2) => SEA[b2].opr - SEA[a].opr).slice(0, 8);
+  const notes = MAN.matches.filter(e => (e.comments || "").trim()).sort((a, b2) => (b2.timestamp || 0) - (a.timestamp || 0)).slice(0, 6);
+  const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+  const tag = t => { const q = VID[t], z = SEA[t]; const out = [];
+    if (z && z.best) out.push(`<span class="st green">climbs ${LV[z.best]}</span>`);
+    if (q && q.role) out.push(`<span class="st ${/defen/i.test(q.role) ? "orange" : "blue"}">${esc(q.role)}</span>`);
+    if (q && q.idle) out.push(`<span class="st red">stopped ${q.idle}×</span>`);
+    if (!q) out.push(`<span class="st grey">no video</span>`);
+    return out.join(""); };
+  const partners = ALLT.filter(t => SEA[t] && t !== MY).map(t => ({t, sc: (SEA[t].fuel_rating || 0) + 1.5 * (SEA[t].climbPts || 0)})).sort((a, b2) => b2.sc - a.sc).slice(0, 7);
   app.innerHTML = `${topbar("home")}
   <div class="welcome"><div><div class="hi">${hello}${name ? `, <i>${esc(name)}</i>` : ""}.</div>
-    <div class="sub">Welcome back. Scouting for <a href="#team-${MY}"><b>${esc(MY)} ${esc(inf.name || "")}</b></a>${LOCAL.eventName || LOCAL.event ? ` at ${esc(LOCAL.eventName || LOCAL.event)}` : ""}.</div></div>
-    <div class="status"><span><i class="dot"></i><b>${D.matches.length}</b> video matches</span><span><b>${ALLT.length}</b> teams</span><span><b>${nHand}</b> hand reports here</span><span>built <b>${esc(D.built || "")}</b></span></div></div>
+    <div class="sub">Welcome back. Scouting for <a href="#team-${MY}"><b>${esc(MY)} ${esc(inf.name || "")}</b></a>${LOCAL.eventName || LOCAL.event ? ` at ${esc(LOCAL.eventName || LOCAL.event)}` : ""} · team <input class="inp" id="my" list="allteams" value="${esc(MY)}" style="width:76px" aria-label="Our team"></div></div>
+    <div class="status"><span><i class="dot"></i>live</span><span><b>${D.matches.length}</b> video matches</span><span><b>${ALLT.length}</b> teams</span><span><b>${MAN.matches.length}</b> hand reports</span><span>built <b>${esc(D.built || "")}</b></span></div></div>
   <div class="dash">
-    <section class="panel s8"><div class="ph"><h2>Your team</h2><label class="muted" style="font-size:.8rem">Team <input class="inp" id="my" list="allteams" value="${esc(MY)}" style="width:90px"></label></div>
-      <div class="keys" style="margin:0 0 10px">
-        <div class="key"><div class="lbl">Rating</div><div class="num" style="color:${ringCol(overall(MY))}">${overall(MY) ?? "–"}</div><div class="det">of 20</div></div>
-        <div class="key"><div class="lbl">Record</div><div class="num">${s ? `${s.won}–${s.played - s.won}` : "–"}</div><div class="det">${s ? `${s.played} matches` : ""}</div></div>
-        <div class="key"><div class="lbl">FUEL rating</div><div class="num">${s ? f0(s.fuel_rating) : "–"}</div><div class="det">${ord(frank)} of ${POP.frate.length}</div></div>
-        <div class="key"><div class="lbl">OPR</div><div class="num">${s ? f0(s.opr) : "–"}</div><div class="det">${ord(orank)} of ${POP.opr.length}</div></div>
-        <div class="key"><div class="lbl">Climb</div><div class="num">${s ? (s.best ? LV[s.best] : "none") : "–"}</div><div class="det">${s ? `${f1(s.climbPts)} pts a match` : ""}</div></div>
-        <div class="key"><div class="lbl">From video</div><div class="num">${v ? f1(v.fuel) : "–"}</div><div class="det">${v ? `FUEL a match, ${v.n} matches` : "no match read yet"}</div></div></div>
-      <div class="grid g2"><div><h3 style="margin-top:0">Best at</h3>${strengths.slice(0, 3).map(([a, r]) => `<div class="attr"><span class="nm">${esc(a.n)}</span><span class="v">${a.fmt(a.get(MY))}</span>${rt(r, true)}</div>`).join("") || `<p class="muted">–</p>`}</div>
-      <div><h3 style="margin-top:0">To work on</h3>${strengths.slice(-3).reverse().map(([a, r]) => `<div class="attr"><span class="nm">${esc(a.n)}</span><span class="v">${a.fmt(a.get(MY))}</span>${rt(r, true)}</div>`).join("") || `<p class="muted">–</p>`}</div></div></section>
-    <section class="panel s4"><div class="ph"><h2>Scouting</h2></div>
-      <table class="mini kvt"><tbody><tr><td>Scout</td><td>${esc(LOCAL.scout || "not set in the app")}</td></tr><tr><td>Event</td><td>${esc(LOCAL.eventName || LOCAL.event || "none loaded")}</td></tr>
-      <tr><td>Schedule</td><td>${LOCAL.schedule.length ? `${LOCAL.schedule.length} matches, ${myMatches().length} ours` : "not loaded"}</td></tr><tr><td>Match reports</td><td>${nHand} (${new Set(MAN.matches.map(e => tnum(e.teamNumber))).size} teams)</td></tr><tr><td>Pit reports</td><td>${nPit}</td></tr></tbody></table>
-      <div class="btns" style="margin-top:12px">${appLink("/game-start", "Scout a match", true)}${appLink("/pit-scouting", "Pit scout")}${appLink("/match-strategy", "Strategy board")}${appLink("/pick-list", "Pick list")}${appLink("/api-data", "Load event")}</div>
-      <p class="note">Hand scouting is read from this device: what was scouted here or received by QR, JSON or peer transfer.</p></section>
-    <section class="panel s12"><div class="ph"><h2>Match briefing${nm ? ` · our next: Q${nm.n}` : ""}</h2><div class="btns">${myMatches().length ? `<select class="inp" id="pickm" aria-label="Our scheduled matches"><option value="">Our matches…</option>${myMatches().map(m => `<option value="${m.n}" ${nm && nm.n === m.n ? "selected" : ""}>Q${m.n}</option>`).join("")}</select>` : ""}<button class="btn" id="swap">Swap sides</button><button class="btn" id="clr">Clear</button></div></div>
+    <div class="kpi grad1"><div class="kl">Our rating</div><div class="kn">${ov ?? "–"}<small>/20</small></div><div class="kd">${esc(inf.name || MY)}${inf.city ? ` · ${esc(inf.city)}` : ""}</div></div>
+    <div class="kpi grad2"><div class="kl">Record</div><div class="kn">${wins}<small>W</small> ${losses}<small>L</small>${ties ? ` ${ties}<small>T</small>` : ""}</div><div class="kd">${s ? `${f0(s.winRate)} % won · ${s.played} matches` : "no season data"}</div></div>
+    <div class="kpi"><div class="kl">FUEL rating</div><div class="kn">${s ? f0(s.fuel_rating) : "–"}</div><div class="kd">${ord(frank)} of ${POP.frate.length}</div>${spark(ms.map(m => m.fuel), "#2fe0d0")}</div>
+    <div class="kpi"><div class="kl">OPR</div><div class="kn">${s ? f0(s.opr) : "–"}</div><div class="kd">${ord(orank)} of ${POP.opr.length}</div>${orank ? gauge(1 - (orank - 1) / Math.max(1, POP.opr.length - 1), "OPR rank") : ""}</div>
+    ${nextTile}
+    <section class="panel s8"><div class="ph"><h2>Our matches: our alliance v opponents</h2><div class="lg"><span><i style="background:#2fe0d0"></i>Us</span><span><i class="dash" style="border-color:#b65cff"></i>Them</span></div></div>
+      ${lineChart([{n: "Us", c: "#2fe0d0", v: ms.map(m => m.my)}, {n: "Them", c: "#b65cff", dash: true, v: ms.map(m => m.op)}], ms.map(m => mname(m.key).replace(/^(\w)\w*\s+(\w)\w*\s*/, "$1$2")), {label: "our scores"})}</section>
+    <section class="panel s4"><div class="ph"><h2>Top OPR</h2><a class="act" href="#teams">All →</a></div>
+      <div class="podium">${[1, 0, 2].map(i => podium[i]).filter(Boolean).map(t => { const k = podium.indexOf(t); return `<a class="pod p${k + 1}" href="#team-${t}"><span class="av">${esc(t)}<em>${k + 1}</em></span><span class="pn">${esc(info(t).name || "")}</span><b>${f0(SEA[t].opr)}</b></a>`; }).join("")}</div>
+      <table class="mini"><tbody>${podium.slice(3).map((t, i) => `<tr><td class="dim">${i + 4}</td><td><a href="#team-${t}"><b>${t}</b></a> <span class="dim">${esc(info(t).name || "")}</span></td><td class="n"><b>${f0(SEA[t].opr)}</b></td></tr>`).join("")}</tbody></table></section>
+    <section class="panel s12"><div class="ph"><h2>Match briefing${nm ? ` · our next: Q${nm.n}` : ""}</h2><div class="btns">${myMatches().length ? `<select class="inp" id="pickm" aria-label="Our scheduled matches"><option value="">Our matches…</option>${myMatches().map(m => `<option value="${m.n}" ${nm && nm.n === m.n ? "selected" : ""}>Q${m.n}</option>`).join("")}</select>` : ""}<a class="btn" href="#predict">Full predictor</a><button class="btn" id="swap">Swap sides</button><button class="btn" id="clr">Clear</button></div></div>
       <div class="six" style="margin-bottom:12px">${["blue", "red"].flatMap(a => [0, 1, 2].map(i => `<input class="${a[0]}" data-a="${a}" data-i="${i}" list="allteams" inputmode="numeric" aria-label="${a} ${i + 1}" value="${esc(BRIEF[a][i] || "")}">`)).join("")}</div>
       <div id="brief"></div></section>
-    <section class="panel s6"><div class="ph"><h2>Top scorers, season</h2><a class="act" href="#teams">All teams →</a></div>
-      <div class="scroll"><table class="mini"><thead><tr><th>#</th><th>Team</th><th class="n">FUEL rtg</th><th class="n">OPR</th><th class="n">Record</th><th>Climb</th><th class="n">Rtg</th></tr></thead><tbody>
-      ${top.map((t, i) => `<tr><td class="dim">${i + 1}</td><td><a href="#team-${t}"><b>${t}</b></a> <span class="dim">${esc(info(t).name || "")}</span></td><td class="n">${f0(SEA[t].fuel_rating)}</td><td class="n">${f0(SEA[t].opr)}</td><td class="n">${SEA[t].won}–${SEA[t].played - SEA[t].won}</td><td>${SEA[t].best ? LV[SEA[t].best] : `<span class="dim">none</span>`}</td><td class="n">${rt(overall(t))}</td></tr>`).join("")}</tbody></table></div></section>
-    <section class="panel s6"><div class="ph"><h2>Partners to look at</h2><a class="act" href="#teams">Pick list →</a></div>
-      <div class="scroll"><table class="mini"><thead><tr><th>Team</th><th class="n">FUEL rtg</th><th>Climb</th><th>Role</th><th class="n">Rtg</th></tr></thead><tbody>
-      ${partners.map(({t}) => `<tr><td><a href="#team-${t}"><b>${t}</b></a> <span class="dim">${esc(info(t).name || "")}</span></td><td class="n">${f0(SEA[t].fuel_rating)}</td><td>${SEA[t].best ? `${LV[SEA[t].best]} · ${f1(SEA[t].climbPts)} pts` : `<span class="dim">none</span>`}</td><td>${VID[t] ? esc(VID[t].role || "") : `<span class="dim">no video</span>`}</td><td class="n">${rt(overall(t))}</td></tr>`).join("")}</tbody></table></div>
-      <p class="note">Only ${Object.values(SEA).filter(x => x.best).length} of ${ALLT.length} teams climbed at all this season, so a climber is rare. Ranked by FUEL rating plus climbing (1.5 × its TOWER points a match): scoring partners who also climb.</p></section>
+    <section class="panel s4"><div class="ph"><h2>Where FUEL is scored</h2></div>${donut(PER.map((p, i) => ({n: p, v: per[i], c: PCOL[i]})), f0(sum(per)), "FUEL, field count")}
+      <p class="note">All ${D.matches.length} video matches, both alliances, from the field's own count.</p></section>
+    <section class="panel s4"><div class="ph"><h2>FUEL rating, top teams</h2><a class="act" href="#teams">All →</a></div>${bars(topF.map(t => ({t, v: SEA[t].fuel_rating, me: t === MY})))}</section>
+    <section class="panel s4"><div class="ph"><h2>Partners to look at</h2></div>
+      <table class="mini"><tbody>${partners.map(({t}) => `<tr><td><a href="#team-${t}"><b>${t}</b></a><div class="dim" style="font-size:.72rem">${esc(info(t).name || "")}</div></td><td>${tag(t)}</td><td class="n"><b>${f0(SEA[t].fuel_rating)}</b></td></tr>`).join("")}</tbody></table>
+      <p class="note">FUEL rating plus climbing; only ${Object.values(SEA).filter(x => x.best).length} of ${ALLT.length} teams climbed this season.</p></section>
+    <section class="panel s6"><div class="ph"><h2>From the scouts</h2>${IN_APP ? appLink("/game-start", "Scout a match", true) : ""}</div>
+      ${notes.length ? `<div class="feed">${notes.map(e => `<a class="fi" href="#team-${tnum(e.teamNumber)}"><span class="ic">✎</span><span><b>${esc(tnum(e.teamNumber))}</b> ${esc(e.comments)}<small>${esc(e.scoutName || "")} · ${esc(e.matchKey || "")} · ${ago(e.timestamp || Date.now())}</small></span></a>`).join("")}</div>`
+        : `<div class="empty">No scout notes on this device yet. Notes written while scouting a match in the app show here.</div>`}</section>
     <section class="panel s6"><div class="ph"><h2>Latest video matches</h2><a class="act" href="#matches">All →</a></div>
-      ${recent.map(m => { const sc = a => m.field ? m.field[a].score : f0(m.result[a]); return `<div class="attr"><a class="nm" href="#match-${esc(m.key)}">${esc(mname(m.key))}</a><span style="color:var(--blue)">${sc("blue")}</span><span class="dim">–</span><span style="color:var(--red)">${sc("red")}</span></div>`; }).join("")}</section>
-    <section class="panel s6"><div class="ph"><h2>Quick tools</h2></div>
-      <div class="btns"><a class="btn pri" href="#predict">Predict a match</a><a class="btn" href="#teams">Scouting database</a><a class="btn" href="#matches">Match reports</a><a class="btn" href="#team-${MY}">Our profile</a><a class="btn" href="#trust">Accuracy</a></div>
-      <p class="note">Keys: <b>/</b> finds a team, <b>Esc</b> clears it. Every page links back here from the logo.</p></section>
-  </div>`;
+      <div class="feed">${D.matches.slice(-5).reverse().map(m => { const sc = a => m.field ? m.field[a].score : f0(m.result[a]); const bw = +sc("blue") > +sc("red");
+        return `<a class="fi" href="#match-${esc(m.key)}"><span class="ic ${bw ? "b" : "r"}">▶</span><span><b>${esc(mname(m.key))}</b><small>${m.robots.filter(r => r.alliance === "blue").map(r => r.team).join(" ")} v ${m.robots.filter(r => r.alliance === "red").map(r => r.team).join(" ")}</small></span><span class="sc"><b style="color:var(--blue)">${sc("blue")}</b> – <b style="color:var(--red)">${sc("red")}</b></span></a>`; }).join("")}</div></section>
+    ${IN_APP ? `<section class="panel s12" id="tools"><div class="ph"><h2>Tools</h2><span class="dim" style="font-size:.78rem">${MAN.matches.length} match and ${MAN.pits.length} pit reports on this device${LOCAL.schedule.length ? ` · schedule: ${LOCAL.schedule.length} matches` : " · no schedule loaded"}</span></div>
+      <div class="tools">${TOOLS.map(([g, list]) => `<div><div class="ghead">${g}</div><div class="tgrid">${list.map(([p, l, ic]) => `<a class="tool" href="${p}" target="_top"><span>${ic}</span>${esc(l)}</a>`).join("")}</div></div>`).join("")}</div></section>` : ""}
+  </div>
+  <div class="clockbar" id="mclock"><span class="logo">HE</span><div><div class="dim" style="font-size:.7rem;letter-spacing:.08em">MATCH CLOCK</div><span class="ph">ready</span> <b class="tl">2:43</b></div>
+    <span class="hub">start at the field's buzzer</span><span class="nx dim"></span>
+    <span class="aw">AUTO won by <button class="btn sm ${CLK.first === "B" ? "selb" : ""}" data-f="B">Blue</button><button class="btn sm ${CLK.first === "R" ? "selr" : ""}" data-f="R">Red</button></span>
+    <button class="btn pri" id="cgo">${CLK.t0 != null ? "Reset" : "Start"}</button><b class="wall" id="wall"></b></div>`;
   bindSearch();
   const draw = () => { document.getElementById("brief").innerHTML = `<div class="grid g2"><div><h3 style="margin-top:0;color:var(--blue)">Blue</h3><div class="rcards">${BRIEF.blue.map(t => robotCard(t, "blue")).join("")}</div></div>
     <div><h3 style="margin-top:0;color:var(--red)">Red</h3><div class="rcards">${BRIEF.red.map(t => robotCard(t, "red")).join("")}</div></div></div><h3>Game plan</h3>${gamePlan(BRIEF.blue, BRIEF.red)}`; if (BRIEF.manual) lsSet("he_brief", JSON.stringify(BRIEF)); };
@@ -720,7 +889,11 @@ function viewHome() {
   document.getElementById("clr").onclick = () => { BRIEF = null; try { localStorage.removeItem("he_brief"); } catch (e) {} viewHome(); };
   const pm = document.getElementById("pickm"); if (pm) pm.onchange = () => { const m = myMatches().find(x => x.n === +pm.value); if (m) { BRIEF = {blue: m.blue.slice(0, 3), red: m.red.slice(0, 3)}; viewHome(); } };
   const my = document.getElementById("my"); my.onchange = () => { const v2 = my.value.trim(); if (ALLT.includes(v2)) { MY = v2; lsSet("he_myTeam", v2); BRIEF = null; viewHome(); } };
-  draw();
+  document.querySelectorAll("#mclock [data-f]").forEach(b => b.onclick = () => { CLK.first = b.dataset.f; lsSet("he_first", CLK.first);
+    document.querySelectorAll("#mclock [data-f]").forEach(x => x.className = "btn sm" + (x.dataset.f === CLK.first ? (CLK.first === "B" ? " selb" : " selr") : "")); });
+  document.getElementById("cgo").onclick = e => { if (CLK.t0 == null) { CLK.t0 = performance.now(); e.target.textContent = "Reset"; } else { CLK.t0 = null; e.target.textContent = "Start";
+    const el = document.getElementById("mclock"); el.querySelector(".ph").textContent = "ready"; el.querySelector(".tl").textContent = "2:43"; el.querySelector(".hub").textContent = "start at the field's buzzer"; el.querySelector(".hub").className = "hub"; el.querySelector(".nx").textContent = ""; } };
+  draw(); cancelAnimationFrame(CLK.raf); tickClock();
 }
 
 /* ---------- predict ---------- */

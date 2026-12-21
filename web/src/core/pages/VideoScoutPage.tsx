@@ -17,7 +17,7 @@ export default function VideoScoutPage() {
       src={src}
       title="Video Scout"
       className="block w-full border-0"
-      style={{ marginTop: "3rem", height: "calc(100dvh - 3rem)" }}   // below the app's fixed 3rem header
+      style={{ height: "100dvh" }}   // full screen: the app shows no sidebar or header here
     />
   );
 }

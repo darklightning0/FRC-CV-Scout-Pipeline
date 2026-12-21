@@ -8,12 +8,15 @@ import {
     SidebarProvider,
 } from "@/core/components/ui/sidebar"
 
-import { Outlet } from "react-router-dom"
+import { Outlet, useLocation } from "react-router-dom"
 
 
 
 export default function Dashboard() {
     const { isFullscreen } = useFullscreen();
+    const { pathname } = useLocation();
+    // the scout dashboard is the app's front page: full screen, with its own navigation (Tools opens every page below)
+    if (pathname === "/" || pathname === "/video-scout") return <Outlet />;
 
     return (
         <SidebarProvider

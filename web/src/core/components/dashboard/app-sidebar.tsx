@@ -110,7 +110,7 @@ const data = {
       items: [
         {
           title: "Scout Dashboard",
-          url: "/video-scout",
+          url: "/",
         },
         {
           title: "Scouting Database",
@@ -254,13 +254,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               asChild
               className="data-[slot=sidebar-menu-button] h-fit"
             >
-              <img
-                src={HunterEyesHorizontalLogo}
-                className="row-span-4 scale-75 dark:invert"
-                width="240"
-                height="56"
-                alt="Hunter Eyes"
-              />
+              <a href="/" title="Dashboard">
+                <img
+                  src={HunterEyesHorizontalLogo}
+                  className="row-span-4 scale-75 dark:invert"
+                  width="240"
+                  height="56"
+                  alt="Hunter Eyes"
+                />
+              </a>
             </SidebarMenuButton>
             <Separator className="my-1" />
           </SidebarMenuItem>
