@@ -286,7 +286,7 @@ def build(paths: list[str]) -> dict:
     elems = [{"name": e["name"], "kind": e["kind"], "x0": e["x0"], "x1": e["x1"], "y0": e["y0"], "y1": e["y1"]}
              for e in field["elements"] if e["name"] in ("Hub", "Bump", "Trench leg", "Tower floor plate", "Depot")]
     return {"field": {"w": field["w"], "h": field["h"], "elements": elems, "lines": field["lines"], "cell": HEAT_CELL, "hub": HUB_OWN},
-            "periods": PERIODS,
+            "periods": PERIODS, "built": __import__("datetime").datetime.now().strftime("%Y-%m-%d %H:%M"),
             "matches": matches, "teams": dict(teams), "accuracy": ACCURACY, "season": season()}
 
 

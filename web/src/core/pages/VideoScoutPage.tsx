@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
  * A scouting database: every team with 1-20 ratings, a profile per team (shots, FUEL per period, movement, roles, AUTO, every
  * match), match reports and the predictor. ?view=matches | predict | trust | team-<number> | match-<key> opens that page.
  */
-const VIEWS = /^(season|matches|predict|trust|team-\d+|match-[\w-]+)$/;
+const VIEWS = /^(teams|season|matches|predict|trust|team-\d+|match-[\w-]+)$/;
 
 export default function VideoScoutPage() {
   const [params] = useSearchParams();

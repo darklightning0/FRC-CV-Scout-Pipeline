@@ -107,6 +107,45 @@ svg.field{width:100%;height:auto;display:block;max-width:100%}
 .unk{color:var(--r2);font-size:.8rem}
 .acc td{white-space:normal;vertical-align:top}.acc td:first-child{white-space:nowrap;font-weight:500}
 .empty{color:var(--muted);padding:18px;text-align:center;border:1px dashed var(--line2);border-radius:8px}
+.top .brand{text-decoration:none}.top .brand:hover{text-decoration:none;filter:brightness(1.2)}
+/* dashboard */
+.welcome{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;justify-content:space-between;margin:4px 0 14px}
+.welcome .hi{font-family:"Barlow Condensed",sans-serif;font-size:2.7rem;font-weight:700;line-height:1}
+.welcome .hi i{font-style:normal;color:var(--accent)}
+.welcome .sub{color:var(--muted);margin-top:6px}
+.status{display:flex;gap:8px;flex-wrap:wrap}
+.status span{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:.76rem;color:var(--muted)}
+.status b{color:var(--ink)}
+.status .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:6px;box-shadow:0 0 8px var(--accent)}
+.dash{display:grid;gap:14px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.dash>.panel{grid-column:span 12}
+@media (min-width:1000px){.dash .s8{grid-column:span 8}.dash .s4{grid-column:span 4}.dash .s6{grid-column:span 6}.dash .s12{grid-column:span 12}}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.ph h2{margin:0}
+.ph .act{font-size:.78rem}
+.rcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.rcard{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg2);border-top:3px solid var(--line2);min-width:0}
+.rcard.blue{border-top-color:var(--blue)}.rcard.red{border-top-color:var(--red)}.rcard.me{box-shadow:0 0 0 1px var(--accent) inset}
+.rcard .t{display:flex;align-items:baseline;gap:8px}.rcard .t b{font-family:"Barlow Condensed",sans-serif;font-size:1.5rem}
+.rcard .t span{color:var(--muted);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.rcard .kv{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:.8rem;margin-top:6px}
+.rcard .kv span{color:var(--muted)}.rcard .kv b{font-weight:600;text-align:right}
+.rcard .warn{margin-top:6px;font-size:.78rem;color:var(--r2)}
+.rcard .cmt{margin-top:6px;font-size:.78rem;color:var(--muted);font-style:italic}
+.plan li{margin:0 0 6px;padding-left:4px}
+.plan li b{color:var(--ink)}
+.mini td,.mini th{padding:4px 6px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line2);color:var(--ink);border-radius:6px;padding:6px 12px;font:600 .8rem Inter,sans-serif;cursor:pointer;text-decoration:none}
+.btn:hover{border-color:var(--accent);text-decoration:none}.btn.pri{background:#173f33;border-color:#2b7a5e;color:var(--accent)}
+select.inp,input.inp{background:var(--panel2);border:1px solid var(--line2);color:var(--ink);border-radius:6px;padding:5px 8px;font:inherit}
+.six{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+@media (max-width:640px){.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.six input{width:100%;box-sizing:border-box;font:inherit;padding:6px 8px;border-radius:6px;background:rgba(0,0,0,.25);color:var(--ink);border:1px solid var(--line2)}
+.six input.b{border-color:var(--blue)}.six input.r{border-color:var(--red)}
+.photo{max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--line);display:block}
+.kvt td:first-child{color:var(--muted);width:40%}
+footer.foot{margin-top:26px;color:var(--dim);font-size:.75rem;text-align:center}
 </style>
 
 <div class="wrap" id="app"></div>
@@ -178,6 +217,39 @@ if (SE) {
   }
 }
 const info = t => (SE && SE.info && SE.info[t]) || {};
+
+/* ---------- this device: what the Hunter Eyes app keeps here (same site), read only ---------- */
+const ls = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const LOCAL = {scout: (ls("currentScout") || "").trim(), event: ls("eventKey") || "", eventName: ls("eventName") || "",
+  schedule: (() => { try { const m = JSON.parse(ls("matchData") || "[]"); return Array.isArray(m) ? m : []; } catch (e) { return []; } })()};
+const tnum = x => String(x ?? "").replace(/^frc/, "");
+let MY = ls("he_myTeam") || "6988";
+const MAN = {matches: [], pits: [], loaded: false};
+function readStore(dbName, store) {
+  // opens the app's database only if it exists: an open that would create it is aborted, so nothing is ever written
+  return new Promise(res => {
+    let r; try { r = indexedDB.open(dbName); } catch (e) { return res([]); }
+    r.onupgradeneeded = () => { try { r.transaction.abort(); } catch (e) {} };
+    r.onerror = () => res([]);
+    r.onsuccess = () => { const d = r.result;
+      if (!d.objectStoreNames.contains(store)) { d.close(); return res([]); }
+      try { const g = d.transaction(store, "readonly").objectStore(store).getAll(); g.onsuccess = () => { res(g.result || []); d.close(); }; g.onerror = () => { res([]); d.close(); }; }
+      catch (e) { d.close(); res([]); } };
+  });
+}
+async function loadLocal() {
+  const [m, p] = await Promise.all([readStore("MatchScoutingDB", "scoutingData"), readStore("PitScoutingDB", "pitScoutingData")]);
+  MAN.matches = m.filter(e => e && e.teamNumber != null); MAN.pits = p.filter(e => e && e.teamNumber != null); MAN.loaded = true;
+}
+const manFor = t => MAN.matches.filter(e => tnum(e.teamNumber) === t).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+const pitFor = t => MAN.pits.filter(e => tnum(e.teamNumber) === t).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+const g = (o, path) => path.split(".").reduce((x, k) => x == null ? x : x[k], o);
+const manClimb = e => g(e, "gameData.endgame.climbL3") ? "L3" : g(e, "gameData.endgame.climbL2") ? "L2" : g(e, "gameData.endgame.climbL1") ? "L1" : g(e, "gameData.endgame.climbFailed") ? "failed" : "–";
+const manRoles = e => Object.entries(g(e, "gameData.endgame") || {}).filter(([k, v]) => v === true && /^role(Active|Inactive)/.test(k)).map(([k]) => k.replace(/^role(Active|Inactive)/, (_, a) => a === "Active" ? "" : "off: ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase());
+const appLink = (path, label, pri) => `<a class="btn${pri ? " pri" : ""}" href="${path}" target="_top">${label}</a>`;
+// a hand-drawn path point (the app's field picture, 0-1 over the image with its margins) in field metres, from the robot's own side
+const imgToField = p => [(p.x * 2576 - 155) / (2420 - 155) * W, (1 - (p.y * 1249 - 65) / (1185 - 65)) * H];
 
 /* ---------- ratings 1-20 (rank against every team that has the number) ---------- */
 const ATTR = [
@@ -256,11 +328,12 @@ const hbar = (l, v, max, txt) => `<div class="hbar"><span class="l">${esc(l)}</s
 const strip = tl => `<div class="strip">${tl.map(([a, b, r]) => `<i title="${esc(r)} ${f0(a)}–${f0(b)} s" style="width:${(100 * (b - a) / 163).toFixed(2)}%;background:${RCOL[r] || "var(--dim)"}"></i>`).join("")}</div>`;
 
 /* ---------- top bar ---------- */
-const topbar = on => `<header class="top"><span class="brand">HUNTER <i>EYES</i> · SCOUT</span><nav>
-  <a href="#" class="${on === "teams" ? "on" : ""}">Teams</a><a href="#matches" class="${on === "matches" ? "on" : ""}">Matches</a>${SE ? `<a href="#predict" class="${on === "predict" ? "on" : ""}">Predict</a>` : ""}<a href="#trust" class="${on === "trust" ? "on" : ""}">Accuracy</a></nav>
+const topbar = on => `<header class="top"><a class="brand" href="#" title="Dashboard">HUNTER <i>EYES</i> · SCOUT</a><nav>
+  <a href="#" class="${on === "home" ? "on" : ""}">Dashboard</a><a href="#teams" class="${on === "teams" ? "on" : ""}">Teams</a><a href="#matches" class="${on === "matches" ? "on" : ""}">Matches</a>${SE ? `<a href="#predict" class="${on === "predict" ? "on" : ""}">Predict</a>` : ""}<a href="#trust" class="${on === "trust" ? "on" : ""}">Accuracy</a></nav>
   <input id="q" type="search" placeholder="Team number or name" aria-label="Find a team" list="allteams"><datalist id="allteams">${ALLT.map(t => `<option value="${t}">${esc(info(t).name || "")}</option>`).join("")}</datalist></header>`;
 function bindSearch() {
   const q = document.getElementById("q");
+  if (!app.querySelector("footer.foot")) app.insertAdjacentHTML("beforeend", `<footer class="foot">Hunter Eyes Scout · built ${esc(D.built || "")} · ${D.matches.length} video matches · field results: The Blue Alliance · <a href="#trust">how far to trust it</a></footer>`);
   q.onkeydown = e => { if (e.key !== "Enter") return; const v = q.value.trim().toLowerCase(); if (!v) return;
     const hit = ALLT.find(t => t === v) || ALLT.find(t => (info(t).name || "").toLowerCase().includes(v)); if (hit) location.hash = "team-" + hit; };
   q.onchange = () => { if (ALLT.includes(q.value.trim())) location.hash = "team-" + q.value.trim(); };
@@ -332,6 +405,7 @@ function scoutReport(t) {
   return `<div class="report">${lines.map(l => `<p>${l}</p>`).join("")}
     ${plus.length ? `<h3>Strengths</h3><ul class="clean">${plus.slice(0, 4).map(([r, n]) => `<li class="plus">▲ ${esc(n)} ${rt(r)}</li>`).join("")}</ul>` : ""}
     ${minus.length ? `<h3>Weaknesses</h3><ul class="clean">${minus.slice(0, 4).map(([r, n]) => `<li class="minus">▼ ${esc(n)} ${rt(r)}</li>`).join("")}</ul>` : ""}
+    ${(() => { const c = manFor(t).filter(e => (e.comments || "").trim()).slice(-2).reverse(); return c.length ? `<h3>From the scouts</h3>${c.map(e => `<p class="muted" style="font-style:italic">“${esc(e.comments)}” <span class="dim">— ${esc(e.scoutName || "")}, ${esc(e.matchKey || "")}</span></p>`).join("")}` : ""; })()}
     ${v ? `<p class="note">From ${v.n} video match${v.n > 1 ? "es" : ""} (tracked ${pc(v.cover)} of the time) and the field's results.</p>` : `<p class="note">No match video read yet: the field's results only.</p>`}</div>`;
 }
 function attrsPanel(t) {
@@ -344,7 +418,9 @@ function viewTeam(t) {
   const v = VID[t], s = SEA[t], inf = info(t);
   if (!v && !s) return notFound();
   const tr = teamRows(t), rs = tr.map(x => x.r), ov = overall(t);
-  const tabs = [["overview", "Overview"], ["shooting", "Shooting"], ["movement", "Movement"], ["auto", "AUTO"], ["matches", "Matches"]];
+  const nHand = manFor(t).length + pitFor(t).length;
+  const tabs = [["overview", "Overview"], ["shooting", "Shooting"], ["movement", "Movement"], ["auto", "AUTO"], ["matches", "Matches"], ["hand", `Hand scouting${nHand ? ` (${nHand})` : ""}`]];
+  document.title = `${t}${inf.name ? " " + inf.name : ""} · Hunter Eyes Scout`;
   app.innerHTML = `${topbar("")}
   <div class="hero"><div class="no">${esc(t)}</div><div class="who"><div class="nick">${esc(inf.name || "Team " + t)}</div>
     <div class="meta">${esc([inf.city, inf.country].filter(Boolean).join(", "))}${inf.rookie ? ` · since ${inf.rookie}` : ""}${s ? ` · ${s.events.map(evName).join(", ")}` : ""}</div>
@@ -367,6 +443,47 @@ function viewTeam(t) {
 }
 const noVideo = `<div class="empty">No match video read for this team yet. Its season numbers are under Overview and Matches.</div>`;
 const TABS = {
+  hand(t) {
+    const ms = manFor(t), ps = pitFor(t), v = VID[t];
+    const tools = `<div class="btns">${appLink("/game-start", "Scout a match", true)}${appLink("/pit-scouting", "Pit scout")}${appLink("/match-strategy", "Strategy board")}${appLink("/team-stats", "Team stats in the app")}</div>`;
+    if (!ms.length && !ps.length) return `<section class="panel"><div class="ph"><h2>Hand scouting</h2>${tools}</div>
+      <div class="empty">${MAN.loaded ? `No hand scouting for ${esc(t)} on this device yet.` : "Reading this device's scouting…"} Match and pit scouting written in the Hunter Eyes app (on this device, or received by QR, JSON or peer transfer) shows up here beside the video.</div></section>`;
+    const pit = ps[0];
+    const pitKV = pit ? [["Scout", pit.scoutName], ["Event", pit.eventKey], ["Drivetrain", pit.drivetrain], ["Weight", pit.weight != null ? pit.weight + " lb" : null], ["Language", pit.programmingLanguage],
+      ...Object.entries(pit.gameData || {}).filter(([k, x]) => x !== "" && x != null && typeof x !== "object").map(([k, x]) => [(w => w.charAt(0).toUpperCase() + w.slice(1))(k.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()), x === true ? "yes" : x === false ? "no" : x])]
+      .filter(([, x]) => x != null && x !== "") : [];
+    let paths = "", legend = "";
+    ms.forEach((e, i) => {
+      const wps = (g(e, "gameData.auto.autoPath") || g(e, "gameData.auto.actions") || []).filter(w => w && w.position);
+      const pts = []; wps.forEach(w => { (w.pathPoints && w.pathPoints.length ? w.pathPoints : [w.position]).forEach(q => pts.push(imgToField(q))); });
+      if (pts.length < 2) return;
+      const c = MCOL[i % MCOL.length];
+      paths += `<polyline points="${pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ")}" fill="none" stroke="${c}" stroke-width="4" stroke-linejoin="round" opacity=".9"/><circle cx="${X(pts[0][0])}" cy="${Y(pts[0][1])}" r="8" fill="var(--panel)" stroke="${c}" stroke-width="4"/>`;
+      wps.forEach(w => { const [x, y] = imgToField(w.position); paths += `<circle cx="${X(x)}" cy="${Y(y)}" r="5" fill="${c}"><title>${esc(w.action || w.type || "")}</title></circle>`; });
+      legend += `<span><i style="background:${c}"></i>${esc(e.matchKey || "Q" + e.matchNumber)} · ${esc(e.scoutName || "")}</span>`;
+    });
+    const af = avg(ms.map(e => g(e, "gameData.auto.fuelScoredCount"))), tf = avg(ms.map(e => g(e, "gameData.teleop.fuelScoredCount")));
+    const cm = ms.filter(e => (e.comments || "").trim());
+    return `<section class="panel"><div class="ph"><h2>Hand scouting</h2>${tools}</div>
+      <div class="keys"><div class="key"><div class="lbl">Match reports</div><div class="num">${ms.length}</div><div class="det">${[...new Set(ms.map(e => e.scoutName).filter(Boolean))].length} scouts</div></div>
+      <div class="key"><div class="lbl">Scouted FUEL / match</div><div class="num">${af == null && tf == null ? "–" : f1((af || 0) + (tf || 0))}</div><div class="det">AUTO ${f1(af)} · TELEOP ${f1(tf)}${v ? ` · video ${f1(v.fuel)}` : ""}</div></div>
+      <div class="key"><div class="lbl">Climbs scouted</div><div class="num">${ms.filter(e => /^L/.test(manClimb(e))).length}</div><div class="det">of ${ms.length}</div></div>
+      <div class="key"><div class="lbl">Pit reports</div><div class="num">${ps.length}</div><div class="det">${pit ? esc(new Date(pit.timestamp).toLocaleDateString()) : ""}</div></div></div></section>
+    <div class="grid g2" style="margin-top:14px">
+      <section class="panel"><h2>Pit</h2>${pit ? `${pit.robotPhoto ? `<img class="photo" alt="Robot ${esc(t)}" src="${esc(pit.robotPhoto)}">` : ""}
+        <div class="scroll"><table class="kvt mini"><tbody>${pitKV.map(([k, x]) => `<tr><td>${esc(k)}</td><td>${esc(x)}</td></tr>`).join("")}</tbody></table></div>
+        ${pit.notes ? `<p style="white-space:pre-wrap;margin-top:10px">${esc(pit.notes)}</p>` : ""}` : `<div class="empty">No pit report yet.</div>`}</section>
+      <section class="panel"><h2>Drawn AUTO paths</h2>${paths ? `${field(paths, {own: true, label: "hand-drawn AUTO paths"})}<div class="legend">${legend}</div>
+        <p class="note">As the scouts drew them in the app, from the robot's own side. Dots: the actions they marked (hover for the name).</p>` : `<div class="empty">No AUTO path drawn yet.</div>`}</section></div>
+    <section class="panel" style="margin-top:14px"><h2>Match reports</h2><div class="scroll"><table><thead><tr><th>Match</th><th>Scout</th><th class="n">AUTO FUEL</th><th class="n">TELEOP FUEL</th><th class="n">Passed</th><th>AUTO</th><th>Climb</th><th>Roles</th><th>Trouble</th></tr></thead><tbody>
+      ${ms.map(e => { const tr = []; if (g(e, "gameData.teleop.brokenDownCount") || g(e, "gameData.auto.brokenDownCount")) tr.push("broke down"); if (g(e, "gameData.teleop.trenchStuckCount")) tr.push("stuck in trench"); if (g(e, "gameData.teleop.bumpStuckCount")) tr.push("stuck on bump"); if (g(e, "gameData.auto.foulCommittedCount")) tr.push("foul");
+        return `<tr><td>${esc(e.eventKey || "")} ${esc(e.matchKey || "Q" + e.matchNumber)} <span class="pill ${e.allianceColor}">${esc(e.allianceColor || "")}</span></td><td>${esc(e.scoutName || "")}</td>
+        <td class="n">${f0(g(e, "gameData.auto.fuelScoredCount"))}</td><td class="n">${f0(g(e, "gameData.teleop.fuelScoredCount"))}</td><td class="n">${f0((g(e, "gameData.auto.fuelPassedCount") || 0) + (g(e, "gameData.teleop.fuelPassedCount") || 0))}</td>
+        <td>${[g(e, "gameData.auto.startPositionLabel"), g(e, "gameData.auto.autoTrench") ? "trench" : "", g(e, "gameData.auto.autoBump") ? "bump" : "", g(e, "gameData.auto.autoClimbL1") ? "climb L1" : ""].filter(Boolean).map(esc).join(" · ") || "–"}</td>
+        <td>${manClimb(e)}</td><td>${esc(manRoles(e).join(", ")) || "–"}${g(e, "gameData.teleop.playedDefense") ? ` <span class="pill warn">defence</span>` : ""}</td><td>${tr.length ? `<span class="flag">${tr.join(", ")}</span>` : "–"}</td></tr>`; }).join("")}
+      </tbody></table></div></section>
+    ${cm.length ? `<section class="panel" style="margin-top:14px"><h2>What the scouts wrote</h2>${cm.slice().reverse().map(e => `<p style="margin:0 0 10px"><span class="muted">${esc(e.matchKey || "Q" + e.matchNumber)} · ${esc(e.scoutName || "")}:</span> ${esc(e.comments)}</p>`).join("")}</section>` : ""}`;
+  },
   overview(t, v, s, tr, rs) {
     const fams = v ? Object.entries(v.roleShares).sort((a, b) => b[1] - a[1]) : [];
     return `<div class="ov">
@@ -492,6 +609,120 @@ function viewMatches() {
   bindSearch();
 }
 
+/* ---------- dashboard ---------- */
+const scoreOf = t => VID[t] && VID[t].fuel != null ? VID[t].fuel : SEA[t] ? SEA[t].fuel_rating : null;   // FUEL a match, video first
+const rank = (t, f) => { const v = f(t); if (v == null) return null; const all = ALLT.map(f).filter(x => x != null); return 1 + all.filter(x => x > v).length; };
+const ord = n => n == null ? "–" : n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+function myMatches() {
+  return LOCAL.schedule.map(m => ({n: +m.matchNum || +m.matchNumber || 0, red: (m.redAlliance || m.red || []).map(tnum), blue: (m.blueAlliance || m.blue || []).map(tnum)}))
+    .filter(m => m.red.includes(MY) || m.blue.includes(MY)).sort((a, b) => a.n - b.n);
+}
+function nextMatch() {
+  const mm = myMatches(); if (!mm.length) return null;
+  const done = Math.max(0, ...MAN.matches.filter(e => !LOCAL.event || e.eventKey === LOCAL.event).map(e => +e.matchNumber || 0));
+  return mm.find(m => m.n > done) || mm[mm.length - 1];
+}
+// a line-up typed by hand is kept; otherwise the briefing follows our next scheduled match
+let BRIEF = (() => { try { const b = JSON.parse(ls("he_brief") || "null"); if (b && b.blue && b.red && b.manual) return b; } catch (e) {} return null; })();
+function robotCard(t, side) {
+  if (!t) return `<div class="rcard ${side}"><div class="t"><b class="dim">—</b><span>empty</span></div></div>`;
+  const v = VID[t], s = SEA[t], inf = info(t), ov = overall(t);
+  const last = manFor(t).filter(e => (e.comments || "").trim()).slice(-1)[0];
+  const warn = [];
+  if (!v && !s) warn.push("no data: scout this one");
+  if (v && v.idle) warn.push(`stopped for good in ${v.idle} of ${v.n} matches`);
+  if (v && v.opp_on >= 15) warn.push(`defends: ${pc(v.opp_on)} of their-hub-on time in its opponents' zone`);
+  return `<div class="rcard ${side}${t === MY ? " me" : ""}"><div class="t"><a href="#team-${t}"><b>${esc(t)}</b></a><span>${esc(inf.name || "")}</span>${rt(ov, true)}</div>
+    <div class="kv"><span>Role</span><b>${esc(v && v.role || "–")}</b><span>FUEL / match</span><b>${v ? f1(v.fuel) : s ? `~${f0(s.fuel_rating)}` : "–"}</b>
+    <span>AUTO FUEL</span><b>${f1(v && v.auto)}</b><span>Range</span><b>${v && v.range != null ? f1(v.range) + " m" : "–"}</b>
+    <span>Climb</span><b>${s ? (s.best ? `${LV[s.best]} · ${f0(100 * (s.end.Level1 + s.end.Level2 + s.end.Level3) / s.played)} %` : "never") : "–"}</b><span>Record</span><b>${s ? `${s.won}–${s.played - s.won}` : "–"}</b></div>
+    ${warn.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join("")}${last ? `<div class="cmt">“${esc(last.comments)}” — ${esc(last.scoutName || "")}</div>` : ""}</div>`;
+}
+function gamePlan(blue, red) {
+  const us = blue.includes(MY) ? "blue" : red.includes(MY) ? "red" : null, ours = us === "red" ? red : blue, theirs = us === "red" ? blue : red;
+  const L = [];
+  if (SE && blue.every(Boolean) && red.every(Boolean)) {
+    const {b, r, p, mae} = predictMatch(blue, red), ws = us === "red" ? 1 - p : p, my = us === "red" ? r : b, th = us === "red" ? b : r;
+    L.push(`<b>${us ? (ws >= 0.5 ? "Favourites" : "Underdogs") : "Prediction"}:</b> ${f0(my.score)} – ${f0(th.score)} (±${f0(mae)}), ${us ? "our" : "blue's"} win chance <b>${ws < 0.01 ? "<1" : ws > 0.99 ? ">99" : f0(100 * ws)} %</b>.`);
+  }
+  const threat = theirs.filter(Boolean).sort((a, x) => (scoreOf(x) || 0) - (scoreOf(a) || 0))[0];
+  if (threat && scoreOf(threat) != null) {
+    const v = VID[threat];
+    L.push(`<b>Biggest threat: ${esc(threat)}</b> (${f0(scoreOf(threat))} FUEL a match${v && v.range != null ? `, shoots from ${f1(v.range)} m` : ""}${v && v.auto ? `, ${f0(v.auto)} in AUTO` : ""}). ${v && v.routes.trench > v.routes.bump ? "Uses the trench: a robot in its lane slows it most." : ""}`);
+  }
+  const defs = theirs.filter(t => VID[t] && VID[t].opp_on >= 15);
+  if (defs.length) L.push(`<b>Expect defence</b> from ${defs.map(esc).join(", ")}: keep the cyclers moving; a shooter that can score on the move (see Shooting) loses least.`);
+  const climb = side => sum(side.map(t => SEA[t] ? SEA[t].climbPts : 0));
+  if (SE && climb(blue) + climb(red) >= 1) L.push(`<b>TOWER:</b> ${us ? "we" : "blue"} average ${f0(climb(us === "red" ? red : blue))} points from climbs, ${us ? "they" : "red"} ${f0(climb(us === "red" ? blue : red))}.`);
+  const partners = ours.filter(t => t && t !== MY);
+  if (us && threat && SE) {
+    const ourTop = Math.max(0, ...partners.map(t => scoreOf(t) || 0)), thr = scoreOf(threat) || 0;
+    L.push(thr > 1.5 * ourTop && thr > 80 ? `<b>Our role:</b> their best scorer out-scores our best partner by ${f0(thr - ourTop)} a match: defending ${esc(threat)} in its own zone while its hub is on is worth trying (the match simulator found defence on the top cycler better than a third cycler against a lopsided alliance).`
+      : `<b>Our role:</b> cycle. Their best scorer is not far above ours, so a third scorer is worth more than a defender.`);
+  }
+  const nod = [...blue, ...red].filter(t => t && !VID[t] && !SEA[t]);
+  if (nod.length) L.push(`<b>No data</b> on ${nod.map(esc).join(", ")}: give them a scout.`);
+  return L.length ? `<ul class="plan">${L.map(l => `<li>${l}</li>`).join("")}</ul>` : `<p class="muted">Fill in both alliances.</p>`;
+}
+function viewHome() {
+  document.title = "Dashboard · Hunter Eyes Scout";
+  const h = new Date().getHours(), hello = h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  const name = LOCAL.scout ? LOCAL.scout.split(" ")[0] : "";
+  const v = VID[MY], s = SEA[MY], inf = info(MY), nm = nextMatch();
+  if (!BRIEF) BRIEF = nm ? {blue: nm.blue.slice(0, 3), red: nm.red.slice(0, 3)} : {blue: [MY, "", ""], red: ["", "", ""]};
+  const frank = rank(MY, t => SEA[t] && SEA[t].fuel_rating), orank = rank(MY, t => SEA[t] && SEA[t].opr);
+  const strengths = ATTR.map(a => [a, rating(a, MY)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  const top = ALLT.filter(t => SEA[t]).sort((a, b) => SEA[b].fuel_rating - SEA[a].fuel_rating).slice(0, 10);
+  const partners = ALLT.filter(t => SEA[t] && t !== MY).map(t => ({t, score: (SEA[t].fuel_rating || 0) + 1.5 * (SEA[t].climbPts || 0)})).sort((a, b) => b.score - a.score).slice(0, 8);
+  const recent = D.matches.slice(-5).reverse();
+  const nHand = MAN.matches.length, nPit = MAN.pits.length;
+  app.innerHTML = `${topbar("home")}
+  <div class="welcome"><div><div class="hi">${hello}${name ? `, <i>${esc(name)}</i>` : ""}.</div>
+    <div class="sub">Welcome back. Scouting for <a href="#team-${MY}"><b>${esc(MY)} ${esc(inf.name || "")}</b></a>${LOCAL.eventName || LOCAL.event ? ` at ${esc(LOCAL.eventName || LOCAL.event)}` : ""}.</div></div>
+    <div class="status"><span><i class="dot"></i><b>${D.matches.length}</b> video matches</span><span><b>${ALLT.length}</b> teams</span><span><b>${nHand}</b> hand reports here</span><span>built <b>${esc(D.built || "")}</b></span></div></div>
+  <div class="dash">
+    <section class="panel s8"><div class="ph"><h2>Your team</h2><label class="muted" style="font-size:.8rem">Team <input class="inp" id="my" list="allteams" value="${esc(MY)}" style="width:90px"></label></div>
+      <div class="keys" style="margin:0 0 10px">
+        <div class="key"><div class="lbl">Rating</div><div class="num" style="color:${ringCol(overall(MY))}">${overall(MY) ?? "–"}</div><div class="det">of 20</div></div>
+        <div class="key"><div class="lbl">Record</div><div class="num">${s ? `${s.won}–${s.played - s.won}` : "–"}</div><div class="det">${s ? `${s.played} matches` : ""}</div></div>
+        <div class="key"><div class="lbl">FUEL rating</div><div class="num">${s ? f0(s.fuel_rating) : "–"}</div><div class="det">${ord(frank)} of ${POP.frate.length}</div></div>
+        <div class="key"><div class="lbl">OPR</div><div class="num">${s ? f0(s.opr) : "–"}</div><div class="det">${ord(orank)} of ${POP.opr.length}</div></div>
+        <div class="key"><div class="lbl">Climb</div><div class="num">${s ? (s.best ? LV[s.best] : "none") : "–"}</div><div class="det">${s ? `${f1(s.climbPts)} pts a match` : ""}</div></div>
+        <div class="key"><div class="lbl">From video</div><div class="num">${v ? f1(v.fuel) : "–"}</div><div class="det">${v ? `FUEL a match, ${v.n} matches` : "no match read yet"}</div></div></div>
+      <div class="grid g2"><div><h3 style="margin-top:0">Best at</h3>${strengths.slice(0, 3).map(([a, r]) => `<div class="attr"><span class="nm">${esc(a.n)}</span><span class="v">${a.fmt(a.get(MY))}</span>${rt(r, true)}</div>`).join("") || `<p class="muted">–</p>`}</div>
+      <div><h3 style="margin-top:0">To work on</h3>${strengths.slice(-3).reverse().map(([a, r]) => `<div class="attr"><span class="nm">${esc(a.n)}</span><span class="v">${a.fmt(a.get(MY))}</span>${rt(r, true)}</div>`).join("") || `<p class="muted">–</p>`}</div></div></section>
+    <section class="panel s4"><div class="ph"><h2>Scouting</h2></div>
+      <table class="mini kvt"><tbody><tr><td>Scout</td><td>${esc(LOCAL.scout || "not set in the app")}</td></tr><tr><td>Event</td><td>${esc(LOCAL.eventName || LOCAL.event || "none loaded")}</td></tr>
+      <tr><td>Schedule</td><td>${LOCAL.schedule.length ? `${LOCAL.schedule.length} matches, ${myMatches().length} ours` : "not loaded"}</td></tr><tr><td>Match reports</td><td>${nHand} (${new Set(MAN.matches.map(e => tnum(e.teamNumber))).size} teams)</td></tr><tr><td>Pit reports</td><td>${nPit}</td></tr></tbody></table>
+      <div class="btns" style="margin-top:12px">${appLink("/game-start", "Scout a match", true)}${appLink("/pit-scouting", "Pit scout")}${appLink("/match-strategy", "Strategy board")}${appLink("/pick-list", "Pick list")}${appLink("/api-data", "Load event")}</div>
+      <p class="note">Hand scouting is read from this device: what was scouted here or received by QR, JSON or peer transfer.</p></section>
+    <section class="panel s12"><div class="ph"><h2>Match briefing${nm ? ` · our next: Q${nm.n}` : ""}</h2><div class="btns">${myMatches().length ? `<select class="inp" id="pickm" aria-label="Our scheduled matches"><option value="">Our matches…</option>${myMatches().map(m => `<option value="${m.n}" ${nm && nm.n === m.n ? "selected" : ""}>Q${m.n}</option>`).join("")}</select>` : ""}<button class="btn" id="swap">Swap sides</button><button class="btn" id="clr">Clear</button></div></div>
+      <div class="six" style="margin-bottom:12px">${["blue", "red"].flatMap(a => [0, 1, 2].map(i => `<input class="${a[0]}" data-a="${a}" data-i="${i}" list="allteams" inputmode="numeric" aria-label="${a} ${i + 1}" value="${esc(BRIEF[a][i] || "")}">`)).join("")}</div>
+      <div id="brief"></div></section>
+    <section class="panel s6"><div class="ph"><h2>Top scorers, season</h2><a class="act" href="#teams">All teams →</a></div>
+      <div class="scroll"><table class="mini"><thead><tr><th>#</th><th>Team</th><th class="n">FUEL rtg</th><th class="n">OPR</th><th class="n">Record</th><th>Climb</th><th class="n">Rtg</th></tr></thead><tbody>
+      ${top.map((t, i) => `<tr><td class="dim">${i + 1}</td><td><a href="#team-${t}"><b>${t}</b></a> <span class="dim">${esc(info(t).name || "")}</span></td><td class="n">${f0(SEA[t].fuel_rating)}</td><td class="n">${f0(SEA[t].opr)}</td><td class="n">${SEA[t].won}–${SEA[t].played - SEA[t].won}</td><td>${SEA[t].best ? LV[SEA[t].best] : `<span class="dim">none</span>`}</td><td class="n">${rt(overall(t))}</td></tr>`).join("")}</tbody></table></div></section>
+    <section class="panel s6"><div class="ph"><h2>Partners to look at</h2><a class="act" href="#teams">Pick list →</a></div>
+      <div class="scroll"><table class="mini"><thead><tr><th>Team</th><th class="n">FUEL rtg</th><th>Climb</th><th>Role</th><th class="n">Rtg</th></tr></thead><tbody>
+      ${partners.map(({t}) => `<tr><td><a href="#team-${t}"><b>${t}</b></a> <span class="dim">${esc(info(t).name || "")}</span></td><td class="n">${f0(SEA[t].fuel_rating)}</td><td>${SEA[t].best ? `${LV[SEA[t].best]} · ${f1(SEA[t].climbPts)} pts` : `<span class="dim">none</span>`}</td><td>${VID[t] ? esc(VID[t].role || "") : `<span class="dim">no video</span>`}</td><td class="n">${rt(overall(t))}</td></tr>`).join("")}</tbody></table></div>
+      <p class="note">Only ${Object.values(SEA).filter(x => x.best).length} of ${ALLT.length} teams climbed at all this season, so a climber is rare. Ranked by FUEL rating plus climbing (1.5 × its TOWER points a match): scoring partners who also climb.</p></section>
+    <section class="panel s6"><div class="ph"><h2>Latest video matches</h2><a class="act" href="#matches">All →</a></div>
+      ${recent.map(m => { const sc = a => m.field ? m.field[a].score : f0(m.result[a]); return `<div class="attr"><a class="nm" href="#match-${esc(m.key)}">${esc(mname(m.key))}</a><span style="color:var(--blue)">${sc("blue")}</span><span class="dim">–</span><span style="color:var(--red)">${sc("red")}</span></div>`; }).join("")}</section>
+    <section class="panel s6"><div class="ph"><h2>Quick tools</h2></div>
+      <div class="btns"><a class="btn pri" href="#predict">Predict a match</a><a class="btn" href="#teams">Scouting database</a><a class="btn" href="#matches">Match reports</a><a class="btn" href="#team-${MY}">Our profile</a><a class="btn" href="#trust">Accuracy</a></div>
+      <p class="note">Keys: <b>/</b> finds a team, <b>Esc</b> clears it. Every page links back here from the logo.</p></section>
+  </div>`;
+  bindSearch();
+  const draw = () => { document.getElementById("brief").innerHTML = `<div class="grid g2"><div><h3 style="margin-top:0;color:var(--blue)">Blue</h3><div class="rcards">${BRIEF.blue.map(t => robotCard(t, "blue")).join("")}</div></div>
+    <div><h3 style="margin-top:0;color:var(--red)">Red</h3><div class="rcards">${BRIEF.red.map(t => robotCard(t, "red")).join("")}</div></div></div><h3>Game plan</h3>${gamePlan(BRIEF.blue, BRIEF.red)}`; if (BRIEF.manual) lsSet("he_brief", JSON.stringify(BRIEF)); };
+  document.querySelectorAll(".six input").forEach(inp => inp.oninput = () => { const v2 = inp.value.trim(); BRIEF[inp.dataset.a][+inp.dataset.i] = v2; BRIEF.manual = true; if (!v2 || ALLT.includes(v2) || v2.length >= 5) draw(); });
+  document.getElementById("swap").onclick = () => { BRIEF = {blue: BRIEF.red, red: BRIEF.blue, manual: true}; lsSet("he_brief", JSON.stringify(BRIEF)); viewHome(); };
+  document.getElementById("clr").onclick = () => { BRIEF = null; try { localStorage.removeItem("he_brief"); } catch (e) {} viewHome(); };
+  const pm = document.getElementById("pickm"); if (pm) pm.onchange = () => { const m = myMatches().find(x => x.n === +pm.value); if (m) { BRIEF = {blue: m.blue.slice(0, 3), red: m.red.slice(0, 3)}; viewHome(); } };
+  const my = document.getElementById("my"); my.onchange = () => { const v2 = my.value.trim(); if (ALLT.includes(v2)) { MY = v2; lsSet("he_myTeam", v2); BRIEF = null; viewHome(); } };
+  draw();
+}
+
 /* ---------- predict ---------- */
 function erf(x) { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; }
 const phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
@@ -501,25 +732,33 @@ function predictAlliance(teams) {
   return {score: (opr + parts) / 2, unknown};
 }
 let picked = {blue: ["", "", ""], red: ["", "", ""]};
+function predictMatch(blue, red) {
+  const b = predictAlliance(blue), r = predictAlliance(red), p = phi((b.score - r.score) / SE.model.sigma);
+  const mae = (SE.backtest.models.blend || {}).score_mae || 50;
+  return {b, r, p, mae};
+}
 function viewPredict() {
   const bt = SE.backtest, M = bt.models;
   const row = (n, k) => M[k] ? `<tr><td>${n}</td><td class="n">${f0(M[k].winner_right * 100)} %</td><td class="n">${M[k].brier.toFixed(3)}</td><td class="n">${f0(M[k].score_mae)}</td></tr>` : "";
   app.innerHTML = `${topbar("predict")}<h1>Predict a match</h1><p class="muted" style="margin:6px 0 0">Type three team numbers per alliance. The prediction uses each team's whole season.</p>
   <div class="score">${["blue", "red"].map(a => `<div class="side ${a}"><div class="muted">${a === "blue" ? "Blue" : "Red"}</div><div class="pick">${[0, 1, 2].map(i => `<input inputmode="numeric" list="allteams" aria-label="${a} team ${i + 1}" data-a="${a}" data-i="${i}" value="${esc(picked[a][i])}">`).join("")}</div>
-    <div class="big" id="p${a[0]}" style="margin-top:10px">–</div><div class="muted">predicted score</div></div>`).join("")}</div>
+    <div class="big" id="p${a[0]}" style="margin-top:10px">–</div><div class="muted" id="p${a[0]}r">predicted score</div></div>`).join("")}</div>
   <section class="panel"><div class="muted">Win chance</div><div class="wbar"><div class="b" id="bb" style="width:50%"></div><div class="r" id="rb" style="width:50%"></div></div>
     <div style="display:flex;justify-content:space-between"><b id="wb" style="color:var(--blue)">–</b><b id="wr" style="color:var(--red)">–</b></div><p class="unk" id="unk"></p></section>
   <section class="panel" style="margin-top:14px"><h2>How good is it?</h2>
     <p class="note" style="margin-top:0">Backtested the honest way: each match predicted only from matches played before it. Tuned on ${bt.tuned_on.map(n => esc(n.replace(/ Regional$/, ""))).join(", ")}; scored on ${bt.tested_on.map(n => esc(n.replace(/ Regional$/, ""))).join(", ")} (${M.blend.matches} matches).</p>
     <div class="scroll"><table><thead><tr><th>Model</th><th class="n">Winner right</th><th class="n">Brier (lower is better)</th><th class="n">Score off by</th></tr></thead><tbody>
     ${row("This page (OPR and FUEL rating, averaged)", "blend")}${row("OPR alone", "opr")}${row("FUEL rating and climbs alone", "parts")}</tbody></table></div>
-    <p class="note">The three are within each other's noise. A season average cannot know a breakdown or a bad match.</p></section>`;
+    <p class="note">The three are within each other's noise. "Likely": the prediction ± its average miss (${f0((M.blend || {}).score_mae)} points); about half of real scores land inside. Scores at the 2026 Turkish regionals ran high: one alliance in twenty scored over 385, the best 769. Predictions were right on average at every level: off by under 1 point in qualifications, 5 in playoffs; finals ran 44 under (20 alliances). A season average cannot know a breakdown or a bad match.</p></section>`;
   bindSearch();
   const upd = () => {
     const b = predictAlliance(picked.blue.filter(Boolean)), r = predictAlliance(picked.red.filter(Boolean));
     const full = picked.blue.every(Boolean) && picked.red.every(Boolean);
+    const mae = (SE.backtest.models.blend || {}).score_mae || 50;
     document.getElementById("pb").textContent = full ? f0(b.score) : "–";
     document.getElementById("pr").textContent = full ? f0(r.score) : "–";
+    document.getElementById("pbr").textContent = full ? `likely ${f0(Math.max(0, b.score - mae))}–${f0(b.score + mae)}` : "predicted score";
+    document.getElementById("prr").textContent = full ? `likely ${f0(Math.max(0, r.score - mae))}–${f0(r.score + mae)}` : "predicted score";
     const p = full ? phi((b.score - r.score) / SE.model.sigma) : 0.5;
     document.getElementById("bb").style.width = (p * 100).toFixed(1) + "%";
     document.getElementById("rb").style.width = ((1 - p) * 100).toFixed(1) + "%";
@@ -541,18 +780,28 @@ function viewTrust() {
   </tbody></table></div></section>`;
   bindSearch();
 }
-function notFound() { app.innerHTML = `${topbar("")}<h1>Not found</h1>`; bindSearch(); }
+function notFound() { app.innerHTML = `${topbar("")}<h1>Not found</h1><p><a href="#">Back to the dashboard</a></p>`; bindSearch(); }
+const TITLES = {teams: "Teams", matches: "Matches", predict: "Predict a match", trust: "Accuracy", season: "Teams"};
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
+  document.title = (TITLES[h] ? TITLES[h] + " · " : "") + "Hunter Eyes Scout";
   if (h.startsWith("team-")) viewTeam(h.slice(5));
   else if (h.startsWith("match-")) viewMatch(h.slice(6));
   else if (h === "matches") viewMatches();
   else if (h === "predict" && SE) viewPredict();
   else if (h === "trust") viewTrust();
-  else if (h === "season") { LF.video = false; viewTeams(); }
-  else viewTeams();
+  else if (h === "season" || h === "teams") { if (h === "season") LF.video = false; viewTeams(); }
+  else if (h.startsWith("match-") || h.startsWith("team-")) notFound();
+  else viewHome();
   window.scrollTo(0, 0);
 }
 const app = document.getElementById("app");
-addEventListener("hashchange", () => { TAB = "overview"; route(); }); route();
+addEventListener("hashchange", () => { TAB = "overview"; route(); });
+addEventListener("keydown", e => {
+  const q = document.getElementById("q"); if (!q) return;
+  if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || "")) { e.preventDefault(); q.focus(); }
+  if (e.key === "Escape" && document.activeElement === q) { q.value = ""; q.blur(); }
+});
+route();
+loadLocal().then(() => { if (MAN.matches.length || MAN.pits.length) { const y = scrollY; route(); scrollTo(0, y); } });
 </script>
