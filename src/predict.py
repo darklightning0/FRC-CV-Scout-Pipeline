@@ -251,9 +251,46 @@ def compare_statbotics(events, test):
     return {"matches": n, "winner_right": round(right / n, 3), "brier": round(brier / n, 4), "score_mae": round(absd / n, 1)}
 
 
+def hindsight_epa(events, test, epa_file):
+    """Both with hindsight, on the test matches: Statbotics' season EPA sums (a saved team_year file, fetched after these
+    matches) against our OPR fitted on every match. Neither is a real prediction; it shows which rating describes the matches
+    better when both have seen them. The fair test (its pre-match predictions) needs Statbotics' matches API."""
+    import json
+    epa = {str(k): v.get("epa") for k, v in json.loads(open(epa_file).read())["teams"].items()}
+    o = Opr()
+    for _, m in ordered(events):
+        for c in ("red", "blue"):
+            for t in m[c]["teams"]:
+                o.idx.setdefault(t, len(o.idx))
+            o.rows.append([o.idx[t] for t in m[c]["teams"]]); o.ys.append(m[c]["score"])
+    n = len(o.idx); A = np.zeros((len(o.rows), n))
+    for r, row in enumerate(o.rows):
+        A[r, row] = 1
+    y = np.array(o.ys, float); o.mean = y.mean() / 3
+    o.x = np.linalg.solve(A.T @ A + np.eye(n), A.T @ y + o.mean)
+    num = lambda t: str(t).replace("frc", "")
+    res = {k: {"n": 0, "right": 0, "abs": 0.0} for k in ("statbotics_epa", "opr")}
+    skipped = 0
+    for e, m in ordered({k: events[k] for k in test}):
+        real = m["red"]["score"] - m["blue"]["score"]
+        es = [[epa.get(num(t)) for t in m[c]["teams"]] for c in ("red", "blue")]
+        if real == 0 or any(v is None for side in es for v in side):
+            skipped += real != 0
+            continue
+        preds = {"statbotics_epa": (sum(es[0]), sum(es[1])), "opr": (o.alliance(m["red"]["teams"]), o.alliance(m["blue"]["teams"]))}
+        for k, (r, b) in preds.items():
+            s = res[k]; s["n"] += 1; s["right"] += (r > b) == (real > 0)
+            s["abs"] += (abs(r - m["red"]["score"]) + abs(b - m["blue"]["score"])) / 2
+    out = {k: {"matches": s["n"], "winner_right": round(float(s["right"]) / max(s["n"], 1), 3), "score_mae": round(float(s["abs"]) / max(s["n"], 1), 1)}
+           for k, s in res.items()}
+    out["skipped_no_epa"] = skipped
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tune", action="store_true")
+    ap.add_argument("--epa-file", help="a saved Statbotics team_year file ({teams: {num: {epa}}}) for the hindsight comparison")
     a = ap.parse_args(argv)
     events = T.load()
     if a.tune:
@@ -268,6 +305,8 @@ def main(argv=None):
         print(f"  {n:6s} {r}")
     sb = compare_statbotics(events, second)
     print(f"  statbotics {sb}" if sb else "  statbotics: API not answering, no comparison (run again later)")
+    if a.epa_file:
+        print(f"  hindsight (both have seen the matches): {hindsight_epa(events, second, a.epa_file)}")
 
 
 if __name__ == "__main__":
