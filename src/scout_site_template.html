@@ -217,7 +217,37 @@ select.inp,input.inp{background:var(--panel2);border:1px solid var(--line2);colo
 @keyframes ping{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
 @keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
 .dash>.panel{animation:rise .5s ease both}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.chart .draw{stroke-dashoffset:0}}
+/* seamless: one continuous backdrop, full-width glass bars, soft panels, smooth view changes */
+html{background:var(--bg);scroll-behavior:smooth}
+body{overflow-x:clip;background:radial-gradient(1100px 620px at 8% -12%,rgba(138,92,246,.17),transparent 62%),radial-gradient(900px 520px at 100% -4%,rgba(34,181,224,.12),transparent 60%),radial-gradient(1000px 700px at 50% 115%,rgba(86,214,162,.08),transparent 60%),var(--bg);background-attachment:fixed}
+body::before{background:#1a2142}
+.top,.clockbar{background:none;border:0;isolation:isolate}
+.top::before,.clockbar::before{content:"";position:absolute;top:0;bottom:0;left:calc(50% - 50vw);right:calc(50% - 50vw);z-index:-1;-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4)}
+.top::before{background:linear-gradient(90deg,rgba(29,42,79,.82),rgba(43,31,79,.82));box-shadow:0 1px 0 rgba(255,255,255,.06),0 10px 30px -20px rgba(0,0,0,.8)}
+.clockbar::before{background:linear-gradient(90deg,rgba(18,26,48,.93),rgba(29,24,56,.93));box-shadow:0 -1px 0 rgba(255,255,255,.06),0 -14px 30px -18px rgba(0,0,0,.7)}
+.top{view-transition-name:topbar}.clockbar{view-transition-name:clockbar}
+.panel{border-radius:14px;border-color:rgba(255,255,255,.06);background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0) 45%),var(--panel);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 14px 34px -22px rgba(0,0,0,.75);transition:border-color .3s,box-shadow .3s}
+.panel:hover{border-color:rgba(122,167,255,.22)}
+.kpi{border-color:rgba(255,255,255,.06);transition:translate .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s,border-color .3s}
+.kpi:hover{translate:0 -3px;box-shadow:0 18px 34px -18px rgba(0,0,0,.8)}
+.kpi.grad1:hover{box-shadow:0 16px 38px -12px #a35cf0}.kpi.grad2:hover{box-shadow:0 16px 38px -12px #2bb8e0}
+.rcard,.key,.score .side,.empty,.photo{border-radius:12px}
+.top nav a,.topmenu summary,.tabs button,.btn,.fi,.pod .av,.tool,.top input{transition:background-color .2s,color .2s,border-color .2s,box-shadow .25s,transform .25s cubic-bezier(.2,.8,.2,1)}
+.top input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(86,214,162,.18)}
+.pod:hover .av{transform:scale(1.06)}.fi{border-radius:8px}
+.topmenu[open] .mm{animation:pop .18s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+#app>:not(.top):not(.clockbar):not(.dash):not(footer),#tab>*{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+.dash>*{animation-timing-function:cubic-bezier(.2,.8,.2,1)!important}
+#app>:nth-child(3),.dash>:nth-child(2),#tab>:nth-child(2){animation-delay:.05s}
+#app>:nth-child(4),.dash>:nth-child(3),#tab>:nth-child(3){animation-delay:.1s}
+#app>:nth-child(5),.dash>:nth-child(4),#tab>:nth-child(4){animation-delay:.15s}
+#app>:nth-child(n+6),.dash>:nth-child(5){animation-delay:.2s}
+.dash>:nth-child(6){animation-delay:.25s}.dash>:nth-child(7){animation-delay:.3s}.dash>:nth-child(n+8){animation-delay:.35s}
+.still *{animation-duration:0s!important;animation-delay:0s!important}.still .pulse,.still .bang{animation-duration:1.8s!important}
+::view-transition-old(root){animation:vt-out .22s ease both}::view-transition-new(root){animation:vt-in .32s cubic-bezier(.2,.8,.2,1) both}
+@keyframes vt-out{to{opacity:0;transform:translateY(-4px)}}@keyframes vt-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}*{animation:none!important;transition:none!important}.chart .draw{stroke-dashoffset:0}}
 footer.foot{margin-top:26px;color:var(--dim);font-size:.75rem;text-align:center}
 </style>
 
@@ -510,7 +540,7 @@ function viewTeam(t) {
   <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-t="${k}" class="${TAB === k ? "on" : ""}">${n}</button>`).join("")}</div>
   <div id="tab"></div>`;
   bindSearch();
-  const show = k => { TAB = k; document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === k)); document.getElementById("tab").innerHTML = TABS[k](t, v, s, tr, rs); };
+  const show = k => { TAB = k; document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === k)); smooth(() => { document.getElementById("tab").innerHTML = TABS[k](t, v, s, tr, rs); }); };
   document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.t));
   show(TAB);
 }
@@ -966,15 +996,31 @@ function route() {
   else if (h === "season" || h === "teams") { if (h === "season") LF.video = false; viewTeams(); }
   else if (h.startsWith("match-") || h.startsWith("team-")) notFound();
   else viewHome();
-  window.scrollTo(0, 0);
+  window.scrollTo({top: 0, behavior: "instant"});
+  countUp();
 }
 const app = document.getElementById("app");
-addEventListener("hashchange", () => { TAB = "overview"; route(); });
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function smooth(fn) {
+  if (!document.startViewTransition || CALM) return fn();
+  const v = document.startViewTransition(fn), quiet = () => {};
+  v.ready.catch(quiet); v.finished.catch(quiet); v.updateCallbackDone.catch(quiet);
+}
+function countUp() {
+  if (CALM || app.classList.contains("still")) return;
+  const w = document.createTreeWalker(app, NodeFilter.SHOW_TEXT, {acceptNode: n => n.parentNode.closest(".kpi .kn, .pod b") && /^\s*\d{1,4}\s*$/.test(n.nodeValue) ? 1 : 3});
+  const ns = []; while (w.nextNode()) ns.push(w.currentNode);
+  const t0 = performance.now();
+  ns.forEach(n => { n.to = +n.nodeValue; n.nodeValue = "0"; });
+  const step = now => { const k = Math.min(1, (now - t0) / 900), e = 1 - Math.pow(1 - k, 3); ns.forEach(n => n.nodeValue = String(Math.round(n.to * e))); if (k < 1) requestAnimationFrame(step); };
+  if (ns.length) requestAnimationFrame(step);
+}
+addEventListener("hashchange", () => { TAB = "overview"; app.classList.remove("still"); smooth(route); });
 addEventListener("keydown", e => {
   const q = document.getElementById("q"); if (!q) return;
   if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || "")) { e.preventDefault(); q.focus(); }
   if (e.key === "Escape" && document.activeElement === q) { q.value = ""; q.blur(); }
 });
 route();
-loadLocal().then(() => { if (MAN.matches.length || MAN.pits.length) { const y = scrollY; route(); scrollTo(0, y); } });
+loadLocal().then(() => { if (MAN.matches.length || MAN.pits.length) { const y = scrollY; app.classList.add("still"); route(); scrollTo({top: y, behavior: "instant"}); } });
 </script>
