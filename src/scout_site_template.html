@@ -605,7 +605,7 @@ const TABS = {
     return `<div class="grid g2">
       <section class="panel"><h2>Every shot</h2>${field(dots, {own: true, rings: true, half: true, label: "shots"})}
         <div class="legend">${PER.map((p, i) => `<span><i style="background:${PCOL[i]}"></i>${p}</span>`).join("")}</div>
-        <p class="note">${hasBalls ? `${v.nshots} tracked balls that went in, each where the robot was 1 s before (bigger: the robot alone had it). Rings: distance to the hub.` : "Where the robot was in the 3 s before each FUEL credited to it."}</p></section>
+        <p class="note">${hasBalls ? `${v.nshots} tracked balls that went in, each where the robot was 1 s before (bigger: the robot alone had it; a ball shared with another robot while this one was driving is left off, as its place is unknown). Rings: distance to the hub.` : "Where the robot was in the 3 s before each FUEL credited to it."}</p></section>
       <section class="panel"><h2>Range</h2>${hist.map((h, i) => hbar(i === 6 ? "6 m +" : `${bins[i]}–${bins[i + 1]} m`, h, hmax, f0(h))).join("")}
         <div class="keys" style="margin-top:14px"><div class="key"><div class="lbl">Median range</div><div class="num">${f1(v.range)}</div><div class="det">m from the hub's centre</div></div>
         <div class="key"><div class="lbl">On the move</div><div class="num">${pc(v.onmove)}</div><div class="det">of shots, faster than 0.5 m/s</div></div>

@@ -28,6 +28,7 @@ TEMPLATE = Path(__file__).resolve().parent / "scout_site_template.html"
 HEAT_CELL = 0.5          # m: heat map cell
 FLIGHT_S = 1.0            # s: a shot's flight into the hub (the robot's place this long before the ball went in)
 SPOT_CELL = 0.4           # m: shots from within one cell drawn as one circle
+SPOT_UNSURE_MPS = 1.5    # m/s: a ball split between robots while this one drove faster is left off the shot map (place unknown)
 SPOT_WINDOW = (-3.0, -0.3)   # s before a counter rise: where the robot was when its FUEL went in (shots.WINDOW)
 
 ACCURACY = [
@@ -143,6 +144,8 @@ def match_view(sc: dict, field: dict, balls: list | None = None, fm: dict | None
                     continue
                 mx, my = _mirror(a, r[0], r[1], w, h)
                 sp = _speed(frames, i, k, dt)
+                if c < 1.0 and sp is not None and sp > SPOT_UNSURE_MPS:
+                    continue  # its FUEL still counts; only the dot is dropped
                 shots.append([_r(mx), _r(my), _r(math.hypot(mx - HUB_OWN[0], my - HUB_OWN[1])), _r(sp), _period(sc, 0 if a == "blue" else 1, b["t"]), _r(c)])
         else:
             for e in sc.get("events", []):
