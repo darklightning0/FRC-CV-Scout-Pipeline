@@ -5,8 +5,8 @@ name = "frc-cv-scout-pipeline"
 compatibility_date = "2025-01-01"
 pages_build_output_dir = "dist"
 
-# The KV namespace frc_huntereyes (40a03f1e...) was deleted in December 2026; a binding to a missing namespace makes every
-# deploy fail at "publish your Function". /cv-api answers 503 without it. To bring it back: create a namespace, then
-# [[kv_namespaces]]
-# binding = "CV_TELEMETRY"
-# id = "<new id>"
+# CV telemetry store for /cv-api. This namespace must exist: a binding to a deleted one makes every deploy fail at
+# "publish your Function" (happened 22-23 December 2026). To drop it, remove this block first, then delete the namespace.
+[[kv_namespaces]]
+binding = "CV_TELEMETRY"
+id = "4766a1f0f5b1430c996c824d4049d478"
