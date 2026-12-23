@@ -11,7 +11,7 @@ import {
   makeCvTelemetryId,
 } from '@/core/lib/cvTelemetryAdapter';
 import { db, importCvMatchTelemetryEntries } from '@/core/db/database';
-import type { AiScoutBundle } from '@/core/types/cv-telemetry';
+import type { AiScoutBundle, CvMatchTelemetryEntry } from '@/core/types/cv-telemetry';
 
 const CV_SYNC_URL_KEY = 'cv_sync_base_url';
 const DEFAULT_POLL_MS = 60_000;
@@ -174,12 +174,16 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** Heatmaps the server answered it does not have, so the poll does not ask for them again until the page reloads. */
+const heatmapsNotOnServer = new Set<string>();
+
 async function fetchAndStoreHeatmap(
   base: string,
   eventKey: string,
   matchKey: string,
   teamNumber: number
 ): Promise<void> {
+  const missKey = `${base}|${matchKey}|${teamNumber}`;
   const url = isQueryParamCvApi(base)
     ? `${base}?action=heatmap&event=${encodeURIComponent(eventKey)}&match=${encodeURIComponent(matchKey)}&team=${teamNumber}`
     : `${base}/api/cv/heatmap/${encodeURIComponent(eventKey)}/${encodeURIComponent(matchKey)}/${teamNumber}`;
@@ -188,7 +192,10 @@ async function fetchAndStoreHeatmap(
     const res = await fetch(url);
     if (!res.ok) return;
     const blob = await res.blob();
-    if (!blob.type.includes('png') && blob.size < 100) return;
+    if (!blob.type.includes('png') && blob.size < 100) {
+      heatmapsNotOnServer.add(missKey);
+      return;
+    }
     const dataUrl = await blobToDataUrl(blob);
     const id = makeCvTelemetryId(matchKey, teamNumber);
     await db.cvMatchTelemetry.update(id, { heatmapDataUrl: dataUrl });
@@ -197,9 +204,31 @@ async function fetchAndStoreHeatmap(
   }
 }
 
+const pullsInFlight = new Map<string, Promise<CvSyncPullResult>>();
+
+/**
+ * Pull the event's matches. A match already stored here with the same `processed_at` is not downloaded again: the poll
+ * runs every minute in every open browser, and each bundle or heatmap is one KV read (free plan: 100,000 a day).
+ * `force` downloads everything (the manual pull button).
+ */
 export async function pullCvBundlesForEvent(
   baseUrl: string,
-  eventKey: string
+  eventKey: string,
+  options: { force?: boolean } = {}
+): Promise<CvSyncPullResult> {
+  const force = options.force ?? false;
+  const key = `${normalizeBase(baseUrl)}|${eventKey}|${force}`;
+  const running = pullsInFlight.get(key);
+  if (running) return running;
+  const pull = pullOnce(baseUrl, eventKey, force).finally(() => pullsInFlight.delete(key));
+  pullsInFlight.set(key, pull);
+  return pull;
+}
+
+async function pullOnce(
+  baseUrl: string,
+  eventKey: string,
+  force: boolean
 ): Promise<CvSyncPullResult> {
   const base = await resolveWorkingCvSyncBaseUrl(baseUrl);
   const healthy = await fetchCvSyncHealth(base);
@@ -212,10 +241,35 @@ export async function pullCvBundlesForEvent(
   const index = await fetchCvSyncIndex(base, eventKey);
   const matchKeys: string[] = [];
   let importedTeams = 0;
+  let heatmapsAdded = false;
+
+  const storedByMatch = new Map<string, CvMatchTelemetryEntry[]>();
+  if (!force) {
+    for (const entry of await db.cvMatchTelemetry.where('eventKey').equals(eventKey).toArray()) {
+      const list = storedByMatch.get(entry.matchKey);
+      if (list) list.push(entry);
+      else storedByMatch.set(entry.matchKey, [entry]);
+    }
+  }
 
   for (const match of index.matches || []) {
     const matchKey = match.match_key;
     if (!matchKey) continue;
+
+    const stored = storedByMatch.get(matchKey);
+    if (stored && match.processed_at && stored.every((e) => e.processedAt === match.processed_at)) {
+      // Unchanged: only fill in heatmaps an interrupted pull left out.
+      const missing = stored.filter(
+        (e) => !e.heatmapDataUrl && !heatmapsNotOnServer.has(`${base}|${matchKey}|${e.teamNumber}`)
+      );
+      if (missing.length > 0) {
+        heatmapsAdded = true;
+        await Promise.all(
+          missing.map((e) => fetchAndStoreHeatmap(base, eventKey, matchKey, e.teamNumber))
+        );
+      }
+      continue;
+    }
 
     const bundleUrl = isQueryParamCvApi(base)
       ? `${base}?action=bundle&event=${encodeURIComponent(eventKey)}&match=${encodeURIComponent(matchKey)}`
@@ -248,7 +302,9 @@ export async function pullCvBundlesForEvent(
   }
 
   setStoredCvSyncBaseUrl(base);
-  window.dispatchEvent(new CustomEvent('cv-telemetry-imported'));
+  if (matchKeys.length > 0 || heatmapsAdded) {
+    window.dispatchEvent(new CustomEvent('cv-telemetry-imported'));
+  }
 
   return {
     importedMatches: matchKeys.length,

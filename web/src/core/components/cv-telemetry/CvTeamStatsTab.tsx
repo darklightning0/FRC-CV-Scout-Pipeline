@@ -232,7 +232,7 @@ export function CvTeamStatsTab({
     setIsPulling(true);
     try {
       setStoredCvSyncBaseUrl(syncBaseUrl);
-      const result = await pullCvBundlesForEvent(syncBaseUrl, eventForSync);
+      const result = await pullCvBundlesForEvent(syncBaseUrl, eventForSync, { force: true });
       if (result.importedMatches === 0) {
         toast.warning(
           `No CV data yet for ${eventForSync}. After your laptop finishes a match it will appear here automatically.`
